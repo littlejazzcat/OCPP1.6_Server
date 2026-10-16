@@ -194,3 +194,48 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 }
 .behav-btn:hover { border-color: #1a73e8; color: #1a73e8; }
 .behav-btn.active { background: #e8f0fe; border-color: #1a73e8; color: #1a73e8; font-weight: 500; }
+
+/* ========== Messages 报文构成编辑 ========== */
+.msgcfg-group-title {
+  padding: 8px 16px; font-size: 11px; font-weight: 700; color: #1a73e8;
+  text-transform: uppercase; letter-spacing: 0.6px; background: #fafafa;
+  border-bottom: 1px solid #f0f0f0; margin-top: 10px;
+}
+.msgcfg-group-title:first-child { margin-top: 0; }
+.msgcfg-item { border-bottom: 1px solid #f0f0f0; }
+.msgcfg-head {
+  display: flex; align-items: center; gap: 4px; padding: 8px 16px;
+  cursor: pointer; transition: background 0.1s;
+}
+.msgcfg-head:hover { background: #f8f9ff; }
+.msgcfg-caret {
+  color: #999; font-size: 11px; margin-left: 8px; flex-shrink: 0;
+}
+.msgcfg-head .handler-status { margin-right: 10px; }
+.msgcfg-head .btn { margin-left: 6px; }
+.msgcfg-fields { padding: 4px 16px 10px 16px; background: #fcfcfc; }
+.msgcfg-table { width: 100%; border-collapse: collapse; }
+.msgcfg-table th {
+  text-align: left; font-size: 11px; color: #999; font-weight: 600;
+  padding: 6px 8px; border-bottom: 1px solid #eee;
+}
+.msgcfg-table td { padding: 6px 8px; border-bottom: 1px solid #f5f5f5; font-size: 13px; vertical-align: middle; }
+.msgcfg-fname { font-family: Consolas, monospace; font-size: 12px; }
+.msgcfg-fname .req { color: #ea4335; }
+.msgcfg-ftype { font-size: 10px; color: #bbb; }
+.msgcfg-table tr.field-off td { opacity: 0.45; }
+
+/* 开关 */
+.switch { position: relative; display: inline-block; width: 36px; height: 20px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.slider {
+  position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+  background: #ccc; transition: 0.2s; border-radius: 20px;
+}
+.slider:before {
+  position: absolute; content: ""; height: 14px; width: 14px;
+  left: 3px; bottom: 3px; background: #fff; transition: 0.2s; border-radius: 50%;
+}
+.switch input:checked + .slider { background: #1a73e8; }
+.switch input:checked + .slider:before { transform: translateX(16px); }
+.switch input:disabled + .slider { opacity: 0.5; cursor: default; }

@@ -32,6 +32,7 @@
       <button class="tab-btn" data-tab="handlers">⚙ Handlers</button>
       <button class="tab-btn" data-tab="config">🔧 Configuration</button>
       <button class="tab-btn" data-tab="testing">🧪 Testing</button>
+      <button class="tab-btn" data-tab="messages">✉ Messages</button>
       <span class="tab-extra" id="tab-extra"></span>
     </div>
 
@@ -126,6 +127,23 @@
     <div class="tab-content" id="tab-testing">
       <p class="empty" style="padding:40px;">🧪 测试工具面板（待扩展）</p>
     </div>
+
+    <!-- Messages 标签页：下行报文构成编辑 -->
+    <div class="tab-content" id="tab-messages">
+      <div class="handler-toolbar">
+        <span id="msgcfg-count">加载中...</span>
+        <span style="flex:1;"></span>
+        <input type="text" id="msgcfg-search" placeholder="Search messages..." oninput="filterMsgCfgs()" style="padding:5px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px;width:180px;">
+        <button class="btn btn-sm filter-btn active" id="msgcfg-filter-all" onclick="setMsgFilter('all')">All</button>
+        <button class="btn btn-sm filter-btn" id="msgcfg-filter-mod" onclick="setMsgFilter('modified')">Modified only</button>
+        <button class="btn btn-sm" onclick="expandAllMsgCfgs(true)">展开全部</button>
+        <button class="btn btn-sm" onclick="expandAllMsgCfgs(false)">折叠全部</button>
+        <button class="btn btn-sm btn-danger" onclick="resetMsgCfgs()">恢复默认</button>
+      </div>
+      <div id="msgcfg-list" class="handler-list">
+        <p class="empty" style="padding:20px;">加载中...</p>
+      </div>
+    </div>
   </div>
 
   <!-- 右侧命令侧边栏 -->
@@ -144,6 +162,7 @@
       <button class="cmd-btn" onclick="sendCmd('reset', {reset_type:'Soft'})">🔄 Reset (Soft)</button>
       <button class="cmd-btn btn-danger" onclick="sendCmd('reset', {reset_type:'Hard'})">⚠ Reset (Hard)</button>
       <button class="cmd-btn" onclick="sendCmd('unlock')">🔓 Unlock Connector</button>
+      <button class="cmd-btn" onclick="sendCmd('change-availability')">🔌 Change Availability</button>
     </div>
 
     <div class="cmd-group" data-group="config">
@@ -674,6 +693,7 @@ function sendCmd(cmd, extraParams = {}) {
     'remote-stop': 'Remote Stop Transaction',
     'reset': 'Reset',
     'unlock': 'Unlock Connector',
+    'change-availability': 'Change Availability',
     'change-config': 'Change Configuration',
     'get-config': 'Get Configuration',
     'clear-cache': 'Clear Cache',
@@ -703,6 +723,11 @@ function sendCmd(cmd, extraParams = {}) {
                   <option value="Soft">Soft</option><option value="Hard">Hard</option></select>`;
   } else if (cmd === 'unlock') {
     bodyHtml = `<label>Connector ID:</label><input id="modal-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+  } else if (cmd === 'change-availability') {
+    bodyHtml = `<label>Connector ID:</label><input id="modal-ca-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+                <label>Type:</label><select id="modal-ca-type" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+                  <option value="Operative" selected>Operative</option>
+                  <option value="Inoperative">Inoperative</option></select>`;
   } else if (cmd === 'change-config') {
     bodyHtml = `<label>Key:</label><input id="modal-config-key" placeholder="e.g. HeartbeatInterval" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
                 <label>Value:</label><input id="modal-config-val" placeholder="e.g. 120" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
@@ -822,6 +847,10 @@ document.getElementById("cmd-modal-send").addEventListener("click", async () => 
   }
   if (cmd === 'unlock') {
     params.push(`connector_id=${document.getElementById("modal-connid")?.value || 1}`);
+  }
+  if (cmd === 'change-availability') {
+    params.push(`connector_id=${document.getElementById("modal-ca-connid")?.value || 1}`);
+    params.push(`type=${document.getElementById("modal-ca-type")?.value || 'Operative'}`);
   }
   if (cmd === 'change-config') {
     params.push(`key=${encodeURIComponent(document.getElementById("modal-config-key")?.value || '')}`);
@@ -956,6 +985,184 @@ function saveKeepalive() {
   fetch(`/api/charge-points/${CP_ID}/change-config?key=HeartbeatInterval&value=${val}`, {method:'POST'})
     .then(r => r.json()).then(d => alert('Saved: ' + JSON.stringify(d)));
 }
+
+// ========== Messages 报文构成配置 ==========
+let msgCfgData = null;        // GET /api/message-config 结果
+let msgCfgExpanded = {};      // action → bool
+let msgFilter = 'all';        // all / modified
+
+async function loadMsgCfgs() {
+  try {
+    const resp = await fetch('/api/message-config');
+    msgCfgData = await resp.json();
+  } catch (e) {
+    msgCfgData = null;
+  }
+  renderMsgCfgs();
+}
+
+function renderMsgCfgs() {
+  const list = document.getElementById("msgcfg-list");
+  const countEl = document.getElementById("msgcfg-count");
+  if (!msgCfgData) {
+    list.innerHTML = '<p class="empty" style="padding:20px;">加载失败</p>';
+    if (countEl) countEl.textContent = "";
+    return;
+  }
+  const q = (document.getElementById("msgcfg-search")?.value || "").toLowerCase();
+  let html = "";
+  let cmdCount = 0, replyCount = 0, modCount = 0;
+  for (const g of msgCfgData.groups) {
+    let groupHtml = "";
+    for (const action of g.actions) {
+      const msg = msgCfgData.messages[action];
+      if (!msg) continue;
+      if (msg.reply) replyCount += 1; else cmdCount += 1;
+      const modified = isMsgModified(action, msg.fields);
+      if (modified) modCount += 1;
+      if (!action.toLowerCase().includes(q)) continue;
+      if (msgFilter === 'modified' && !modified) continue;
+      const modFields = msg.fields.filter(f => {
+        const d = f.default || {};
+        return f.present !== d.present || f.value_present !== d.value_present || String(f.value) !== String(d.value);
+      }).map(f => f.name);
+      const desc = (msg.reply ? "reply · " : "") + `${msg.fields.length} fields` + (modFields.length ? ` · Modified: ${modFields.join(', ')}` : "");
+      groupHtml += `<div class="msgcfg-item">
+        <div class="msgcfg-head" onclick="toggleMsgCfg('${action}')">
+          <div class="handler-info">
+            <div class="handler-name">${action}</div>
+            <div class="handler-desc">${desc}</div>
+          </div>
+          <span class="handler-status ${modified ? 'status-pending' : 'status-ack'}">${modified ? 'Modified' : 'Default'}</span>
+          <button class="btn btn-sm" onclick="event.stopPropagation(); toggleMsgCfg('${action}')">Configure</button>
+          ${msg.reply ? "" : `<button class="btn btn-sm" onclick="event.stopPropagation(); sendFromConfig('${action}')" title="按当前配置直接发送">▶ 发送</button>`}
+          <span class="msgcfg-caret">${msgCfgExpanded[action] ? "▾" : "▸"}</span>
+        </div>
+        <div class="msgcfg-fields" id="msgcfg-fields-${action}" style="display:${msgCfgExpanded[action] ? "block" : "none"}">
+          ${renderFields(action, msg.fields)}
+        </div>
+      </div>`;
+    }
+    if (groupHtml) {
+      html += `<div class="msgcfg-group-title">${g.name}</div>` + groupHtml;
+    }
+  }
+  if (!html) html = '<p class="empty" style="padding:20px;">无匹配报文</p>';
+  list.innerHTML = html;
+  if (countEl) countEl.textContent = `${cmdCount} commands · ${replyCount} replies · ${modCount} modified`;
+}
+
+function setMsgFilter(f) {
+  msgFilter = f;
+  document.getElementById("msgcfg-filter-all")?.classList.toggle("active", f === 'all');
+  document.getElementById("msgcfg-filter-mod")?.classList.toggle("active", f === 'modified');
+  renderMsgCfgs();
+}
+
+function isMsgModified(action, fields) {
+  return fields.some(f => {
+    const d = f.default || {present: true, value: "", value_present: true};
+    return f.present !== d.present || f.value_present !== d.value_present || String(f.value) !== String(d.value);
+  });
+}
+
+function renderFields(action, fields) {
+  if (!fields || !fields.length) {
+    return '<p class="empty" style="padding:8px;font-size:12px;">此报文无字段</p>';
+  }
+  let html = '<table class="msgcfg-table"><thead><tr><th>字段</th><th style="width:60px;">字段有无</th><th>字段值</th><th style="width:60px;">值有无</th></tr></thead><tbody>';
+  for (const f of fields) {
+    const editor = fieldEditor(action, f);
+    const disabled = f.present ? "" : "disabled";
+    html += `<tr id="msgcfg-row-${action}-${f.name}" class="${f.present ? "" : "field-off"}">
+      <td class="msgcfg-fname">${f.name}${f.required ? ' <span class="req">*</span>' : ""}<div class="msgcfg-ftype">${f.type}</div></td>
+      <td><label class="switch"><input type="checkbox" ${f.present ? "checked" : ""} onchange="toggleFieldPresence('${action}','${f.name}', this.checked)"><span class="slider"></span></label></td>
+      <td>${editor}</td>
+      <td><label class="switch"><input type="checkbox" ${f.value_present ? "checked" : ""} ${f.present ? "" : "disabled"} onchange="toggleValuePresence('${action}','${f.name}', this.checked)"><span class="slider"></span></label></td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  return html;
+}
+
+function fieldEditor(action, f) {
+  const val = f.value ?? "";
+  const disabled = f.present && f.value_present ? "" : "disabled";
+  const common = `onchange="saveFieldValue('${action}','${f.name}', this.value)" ${disabled} style="width:100%;padding:6px 8px;border:1px solid #ddd;border-radius:4px;font-size:13px;"`;
+  if (f.type === "enum") {
+    const autoOpt = f.runtime ? `<option value="" ${val === "" ? "selected" : ""}>(auto)</option>` : "";
+    return `<select ${common}>` + autoOpt + f.options.map(o => `<option value="${o}" ${String(val) === o ? "selected" : ""}>${o}</option>`).join("") + '</select>';
+  }
+  if (f.type === "json") {
+    return `<textarea rows="3" ${common}>${val}</textarea>`;
+  }
+  if (f.type === "integer") {
+    const ph = f.runtime ? ' placeholder="auto"' : "";
+    return `<input type="number" value="${val}"${ph} ${common}>`;
+  }
+  const ph = f.runtime ? ' placeholder="auto（留空=运行时）"' : (f.required ? ' placeholder="必填"' : "");
+  return `<input type="text" value="${val}"${ph} ${common}>`;
+}
+
+function toggleMsgCfg(action) {
+  msgCfgExpanded[action] = !msgCfgExpanded[action];
+  renderMsgCfgs();
+}
+
+function expandAllMsgCfgs(open) {
+  for (const action of Object.keys(msgCfgData.messages)) msgCfgExpanded[action] = open;
+  renderMsgCfgs();
+}
+
+function filterMsgCfgs() { renderMsgCfgs(); }
+
+async function saveMsgCfg(action) {
+  const msg = msgCfgData.messages[action];
+  if (!msg) return;
+  const fields = {};
+  for (const f of msg.fields) fields[f.name] = {
+    present: f.present, value: f.value, value_present: f.value_present,
+  };
+  try {
+    await fetch(`/api/message-config/${action}`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({fields}),
+    });
+  } catch (e) {}
+}
+
+function toggleFieldPresence(action, name, present) {
+  const f = msgCfgData.messages[action].fields.find(x => x.name === name);
+  if (f) { f.present = present; saveMsgCfg(action); renderMsgCfgs(); }
+}
+
+function toggleValuePresence(action, name, valuePresent) {
+  const f = msgCfgData.messages[action].fields.find(x => x.name === name);
+  if (f) { f.value_present = valuePresent; saveMsgCfg(action); renderMsgCfgs(); }
+}
+
+function saveFieldValue(action, name, value) {
+  const f = msgCfgData.messages[action].fields.find(x => x.name === name);
+  if (f) { f.value = value; saveMsgCfg(action); }
+}
+
+async function resetMsgCfgs() {
+  if (!confirm('恢复所有报文构成为默认？')) return;
+  await fetch('/api/message-config/reset', {method: 'POST'});
+  await loadMsgCfgs();
+}
+
+async function sendFromConfig(action) {
+  const resp = await fetch(`/api/charge-points/${CP_ID}/send-configured?action=${encodeURIComponent(action)}`, {method: 'POST'});
+  const data = await resp.json().catch(() => ({}));
+  const ll = document.createElement("div");
+  ll.style.cssText = resp.ok ? "color:#a5d6a7;padding:2px 0;" : "color:#ef5350;padding:2px 0;";
+  ll.textContent = resp.ok ? `→ Sent ${action} (config): ${JSON.stringify(data)}` : `→ ${action} FAILED: ${JSON.stringify(data)}`;
+  document.getElementById("message-log").appendChild(ll);
+  document.getElementById("message-log").scrollTop = document.getElementById("message-log").scrollHeight;
+}
+
+loadMsgCfgs();
 
 // ========== 连接状态实时更新 ==========
 const cpStatusEvt = new EventSource("/sse/status");

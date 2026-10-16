@@ -18,11 +18,16 @@ from ocpp.v16.enums import (
     AuthorizationStatus,
     RegistrationStatus,
 )
+from ocpp.exceptions import ValidationError
+from ocpp.charge_point import snake_to_camel_case
+from ocpp.messages import CallResult as OcppCallResult, validate_payload
+from uuid import uuid4
 
 from models.database import async_session
 from services import cp_service, auth_service, transaction_service
 from .message_bus import publish, publish_raw, OcppMessage
-from . import handler_config
+from . import handler_config, message_config
+from .message_config import expand_dotted
 
 logger = logging.getLogger("ocpp_server")
 
@@ -51,6 +56,17 @@ class ChargePointHandler(BaseChargePoint):
                                 payload=display_payload, msg_type=msg_type))
         await super().route_message(raw_msg)
 
+    async def _handle_call(self, msg):
+        """覆写 _handle_call：handler 返回 None（Drop / 已裸发）时库会崩，这里拦截"""
+        try:
+            return await super()._handle_call(msg)
+        except TypeError as e:
+            # ocpp 库 serialize_as_dict(None) 抛出的 TypeError → 视为“不发送响应”
+            if "asdict" in str(e):
+                logger.info(f"[{self.id}] {msg.action}: 应答被丢弃（Drop / 裸发）")
+                return None
+            raise
+
     async def _send(self, message):
         """覆写 _send，捕获所有发出的消息"""
         publish_raw(self.id, "OUT", message)
@@ -73,7 +89,7 @@ class ChargePointHandler(BaseChargePoint):
     # ==================== Core Profile 上行消息 ====================
 
     @on(Action.boot_notification)
-    async def on_boot_notification(self, charge_point_vendor: str, charge_point_model: str, **kwargs):
+    async def on_boot_notification(self, charge_point_vendor: str, charge_point_model: str, call_unique_id: str = None, **kwargs):
         logger.info(f"[{self.id}] BootNotification: vendor={charge_point_vendor}, model={charge_point_model}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="BootNotification (CALL)",
                             payload={"charge_point_vendor": charge_point_vendor, "charge_point_model": charge_point_model, **kwargs}))
@@ -98,18 +114,21 @@ class ChargePointHandler(BaseChargePoint):
             )
             self._charge_point_db_id = cp.id
             await db.commit()
-        return call_result.BootNotification(current_time=datetime.now(tz=timezone.utc).isoformat(), interval=interval, status=status)
+        params = {"current_time": datetime.now(tz=timezone.utc).isoformat(),
+                  "interval": interval, "status": status}
+        return await self._reply_configured("BootNotification", call_result.BootNotification, params, call_unique_id)
 
     @on(Action.heartbeat)
-    async def on_heartbeat(self):
+    async def on_heartbeat(self, call_unique_id: str = None, **kwargs):
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="Heartbeat (CALL)", payload={}))
         async with async_session() as db:
             await cp_service.update_heartbeat(db, self.id)
             await db.commit()
-        return call_result.Heartbeat(current_time=datetime.now(tz=timezone.utc).isoformat())
+        params = {"current_time": datetime.now(tz=timezone.utc).isoformat()}
+        return await self._reply_configured("Heartbeat", call_result.Heartbeat, params, call_unique_id)
 
     @on(Action.authorize)
-    async def on_authorize(self, id_tag: str, **kwargs):
+    async def on_authorize(self, id_tag: str, call_unique_id: str = None, **kwargs):
         logger.info(f"[{self.id}] Authorize: id_tag={id_tag}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="Authorize (CALL)", payload={"id_tag": id_tag, **kwargs}))
         cfg = handler_config.get_config("authorize")
@@ -118,16 +137,18 @@ class ChargePointHandler(BaseChargePoint):
                 await asyncio.sleep(cfg.delay)
             if cfg.behavior == "Drop":
                 return None
-            if cfg.status != "Accepted":
-                logger.info(f"[{self.id}] Authorize overridden: {cfg.status}")
-                return call_result.Authorize(id_tag_info={"status": cfg.status})
-        async with async_session() as db:
-            status = await auth_service.authorize(db, id_tag)
-            await db.commit()
-        return call_result.Authorize(id_tag_info={"status": status})
+        if cfg and cfg.status != "Accepted":
+            logger.info(f"[{self.id}] Authorize overridden: {cfg.status}")
+            final_status = cfg.status
+        else:
+            async with async_session() as db:
+                final_status = await auth_service.authorize(db, id_tag)
+                await db.commit()
+        params = {"id_tag_info.status": final_status}
+        return await self._reply_configured("Authorize", call_result.Authorize, params, call_unique_id)
 
     @on(Action.start_transaction)
-    async def on_start_transaction(self, connector_id: int, id_tag: str, meter_start: int, timestamp: str, **kwargs):
+    async def on_start_transaction(self, connector_id: int, id_tag: str, meter_start: int, timestamp: str, call_unique_id: str = None, **kwargs):
         logger.info(f"[{self.id}] StartTransaction: connector={connector_id}, id_tag={id_tag}, meter_start={meter_start}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="StartTransaction (CALL)",
                             payload={"connector_id": connector_id, "id_tag": id_tag, "meter_start": meter_start, "timestamp": timestamp, **kwargs}))
@@ -152,10 +173,11 @@ class ChargePointHandler(BaseChargePoint):
                 start_timestamp=datetime.fromisoformat(timestamp))
             await cp_service.update_connector_status(db, self._charge_point_db_id or 0, connector_id, "Charging")
             await db.commit()
-        return call_result.StartTransaction(transaction_id=tx_id, id_tag_info={"status": auth_status})
+        params = {"transaction_id": tx_id, "id_tag_info.status": auth_status}
+        return await self._reply_configured("StartTransaction", call_result.StartTransaction, params, call_unique_id)
 
     @on(Action.stop_transaction)
-    async def on_stop_transaction(self, transaction_id: int, timestamp: str, meter_stop: int, **kwargs):
+    async def on_stop_transaction(self, transaction_id: int, timestamp: str, meter_stop: int, call_unique_id: str = None, **kwargs):
         reason = kwargs.get("reason", "Local")
         logger.info(f"[{self.id}] StopTransaction: tx={transaction_id}, meter_stop={meter_stop}, reason={reason}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="StopTransaction (CALL)",
@@ -173,10 +195,10 @@ class ChargePointHandler(BaseChargePoint):
             if tx and self._charge_point_db_id:
                 await cp_service.update_connector_status(db, self._charge_point_db_id, tx.connector_id, "Available")
             await db.commit()
-        return call_result.StopTransaction()
+        return await self._reply_configured("StopTransaction", call_result.StopTransaction, {}, call_unique_id)
 
     @on(Action.meter_values)
-    async def on_meter_values(self, connector_id: int, meter_value: list, **kwargs):
+    async def on_meter_values(self, connector_id: int, meter_value: list, call_unique_id: str = None, **kwargs):
         transaction_id = kwargs.get("transaction_id")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="MeterValues (CALL)",
                             payload={"connector_id": connector_id, **kwargs, "meter_value": meter_value}))
@@ -185,10 +207,10 @@ class ChargePointHandler(BaseChargePoint):
                 await transaction_service.add_meter_value(db=db, transaction_id=transaction_id or 0,
                                                            connector_id=connector_id, timestamp=datetime.fromisoformat(sample["timestamp"]), value=sample)
             await db.commit()
-        return call_result.MeterValues()
+        return await self._reply_configured("MeterValues", call_result.MeterValues, {}, call_unique_id)
 
     @on(Action.status_notification)
-    async def on_status_notification(self, connector_id: int, error_code: str, status: str, **kwargs):
+    async def on_status_notification(self, connector_id: int, error_code: str, status: str, call_unique_id: str = None, **kwargs):
         logger.info(f"[{self.id}] StatusNotification: connector={connector_id}, status={status}, error={error_code}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="StatusNotification (CALL)",
                             payload={"connector_id": connector_id, "error_code": error_code, "status": status, **kwargs}))
@@ -199,125 +221,199 @@ class ChargePointHandler(BaseChargePoint):
             if self._charge_point_db_id:
                 await cp_service.update_connector_status(db, self._charge_point_db_id, connector_id, status, error_code)
             await db.commit()
-        return call_result.StatusNotification()
+        return await self._reply_configured("StatusNotification", call_result.StatusNotification, {}, call_unique_id)
 
     @on(Action.data_transfer)
-    async def on_data_transfer(self, vendor_id: str, **kwargs):
+    async def on_data_transfer(self, vendor_id: str, call_unique_id: str = None, **kwargs):
         logger.info(f"[{self.id}] DataTransfer: vendor={vendor_id}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="DataTransfer (CALL)",
                             payload={"vendor_id": vendor_id, **kwargs}))
-        return call_result.DataTransfer(status="Accepted")
+        params = {"status": "Accepted"}
+        return await self._reply_configured("DataTransfer", call_result.DataTransfer, params, call_unique_id)
 
     @on(Action.diagnostics_status_notification)
-    async def on_diagnostics_status_notification(self, status: str):
+    async def on_diagnostics_status_notification(self, status: str, call_unique_id: str = None):
         logger.info(f"[{self.id}] DiagnosticsStatusNotification: status={status}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="DiagnosticsStatusNotification (CALL)", payload={"status": status}))
-        return call_result.DiagnosticsStatusNotification()
+        return await self._reply_configured("DiagnosticsStatusNotification", call_result.DiagnosticsStatusNotification, {}, call_unique_id)
 
     @on(Action.firmware_status_notification)
-    async def on_firmware_status_notification(self, status: str):
+    async def on_firmware_status_notification(self, status: str, call_unique_id: str = None):
         logger.info(f"[{self.id}] FirmwareStatusNotification: status={status}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="FirmwareStatusNotification (CALL)", payload={"status": status}))
-        return call_result.FirmwareStatusNotification()
+        return await self._reply_configured("FirmwareStatusNotification", call_result.FirmwareStatusNotification, {}, call_unique_id)
 
     # ==================== 远程命令 ====================
 
-    async def send_reset(self, reset_type: str = "Soft") -> str:
-        from ocpp.v16.enums import ResetType as RT
-        req_type = RT.soft if reset_type.lower() == "soft" else RT.hard
-        resp: call_result.Reset = await self.call(call.Reset(type=req_type))
-        return resp.status
+    async def _send_configured(self, action: str, call_cls, params: dict):
+        """按 Messages 页配置构建 payload：合法走 ocpp 库，非法裸发"""
+        payload = message_config.build_payload(action, params)
+        if message_config.has_null_value(payload):
+            logger.warning(f"[{self.id}] {action} 含 null 值（库会剥除），改裸发")
+            return await self._raw_call(action, payload)
+        try:
+            return await self.call(call_cls(**payload))
+        except (TypeError, ValidationError) as e:
+            logger.warning(f"[{self.id}] {action} 校验失败，改裸发: {e}")
+            return await self._raw_call(action, payload)
 
-    async def send_remote_start(self, id_tag: str, connector_id: int = 1) -> str:
-        resp: call_result.RemoteStartTransaction = await self.call(call.RemoteStartTransaction(id_tag=id_tag, connector_id=connector_id))
-        return resp.status
+    async def _raw_call(self, action: str, payload: dict):
+        """裸发 CALL 报文（绕过 schema 校验，camelCase 键），不等待响应"""
+        msg_id = str(uuid4())
+        camel = snake_to_camel_case(payload)
+        raw = json.dumps([2, msg_id, action, camel], separators=(",", ":"))
+        logger.info(f"[{self.id}] Raw send [{action}]: {raw[:300]}")
+        publish(OcppMessage(charge_box_id=self.id, direction="OUT",
+                            action=f"{action} (CALL) [raw]",
+                            payload=camel, msg_type=2))
+        self._pending_actions[msg_id] = action
+        await self._connection.send(raw)
+        return None
 
-    async def send_remote_stop(self, transaction_id: int) -> str:
-        resp: call_result.RemoteStopTransaction = await self.call(call.RemoteStopTransaction(transaction_id=transaction_id))
-        return resp.status
+    async def _raw_result(self, action: str, payload: dict, msg_id: str = None):
+        """裸发 CALLRESULT（绕过 schema 校验，camelCase 嵌套键）"""
+        reply_id = msg_id or str(uuid4())
+        camel = snake_to_camel_case(expand_dotted(payload))
+        raw = json.dumps([3, reply_id, camel], separators=(",", ":"))
+        logger.info(f"[{self.id}] Raw result [{action}]: {raw[:300]}")
+        publish(OcppMessage(charge_box_id=self.id, direction="OUT",
+                            action=f"{action} (CALLRESULT) [raw]",
+                            payload=camel, msg_type=3))
+        await self._connection.send(raw)
+        return None
 
-    async def send_change_configuration(self, key: str, value: str) -> str:
-        resp: call_result.ChangeConfiguration = await self.call(call.ChangeConfiguration(key=key, value=value))
-        return resp.status
+    async def _reply_configured(self, action: str, result_cls, params: dict, call_unique_id: str = None):
+        """按应答配置构建 CALLRESULT：合法返回对象（库发送），非法裸发并返回 None"""
+        payload = message_config.build_reply_payload(action, params)
+        if message_config.has_null_value(payload):
+            logger.warning(f"[{self.id}] {action}.conf 含 null 值，改裸发")
+            return await self._raw_result(action, payload, call_unique_id)
+        kwargs = expand_dotted(payload)
+        try:
+            obj = result_cls(**kwargs)
+        except TypeError as e:
+            logger.warning(f"[{self.id}] {action}.conf 构造失败，改裸发: {e}")
+            return await self._raw_result(action, payload, call_unique_id)
+        # 预校验：库发送前会再验一次，失败会转 CALLERROR，所以这里提前判断
+        try:
+            stub = OcppCallResult(unique_id="precheck", payload=snake_to_camel_case(kwargs), action=action)
+            await validate_payload(stub, "1.6")
+        except Exception as e:
+            logger.warning(f"[{self.id}] {action}.conf 校验失败，改裸发: {e}")
+            return await self._raw_result(action, payload, call_unique_id)
+        return obj
 
-    async def send_get_configuration(self, key: list[str] = None):
-        kwargs = {"key": key} if key else {}
-        return await self.call(call.GetConfiguration(**kwargs))
+    async def send_from_config(self, action: str):
+        """纯配置发送（Messages 页用，不带调用参数覆盖）"""
+        call_cls = getattr(call, action)
+        return await self._send_configured(action, call_cls, {})
 
-    async def send_clear_cache(self) -> str:
-        resp: call_result.ClearCache = await self.call(call.ClearCache())
-        return resp.status
+    async def send_reset(self, reset_type: str = "Soft"):
+        resp = await self._send_configured("Reset", call.Reset, {"type": reset_type})
+        return getattr(resp, "status", None)
 
-    async def send_unlock_connector(self, connector_id: int) -> str:
-        resp: call_result.UnlockConnector = await self.call(call.UnlockConnector(connector_id=connector_id))
-        return resp.status
+    async def send_remote_start(self, id_tag: str, connector_id: int = 1):
+        resp = await self._send_configured("RemoteStartTransaction", call.RemoteStartTransaction,
+                                           {"id_tag": id_tag, "connector_id": connector_id})
+        return getattr(resp, "status", None)
+
+    async def send_remote_stop(self, transaction_id: int):
+        resp = await self._send_configured("RemoteStopTransaction", call.RemoteStopTransaction,
+                                           {"transaction_id": transaction_id})
+        return getattr(resp, "status", None)
+
+    async def send_change_configuration(self, key: str, value: str):
+        resp = await self._send_configured("ChangeConfiguration", call.ChangeConfiguration,
+                                           {"key": key, "value": value})
+        return getattr(resp, "status", None)
+
+    async def send_get_configuration(self, key=None):
+        return await self._send_configured("GetConfiguration", call.GetConfiguration, {"key": key})
+
+    async def send_clear_cache(self):
+        resp = await self._send_configured("ClearCache", call.ClearCache, {})
+        return getattr(resp, "status", None)
+
+    async def send_unlock_connector(self, connector_id: int):
+        resp = await self._send_configured("UnlockConnector", call.UnlockConnector,
+                                           {"connector_id": connector_id})
+        return getattr(resp, "status", None)
+
+    async def send_change_availability(self, connector_id: int, availability_type: str = "Operative"):
+        resp = await self._send_configured("ChangeAvailability", call.ChangeAvailability,
+                                           {"connector_id": connector_id, "type": availability_type})
+        return getattr(resp, "status", None)
 
     async def send_trigger_message(self, requested_message: str, connector_id: int = None):
-        from ocpp.v16.enums import MessageTrigger
-        trigger_map = {"BootNotification": MessageTrigger.boot_notification, "DiagnosticsStatusNotification": MessageTrigger.diagnostics_status_notification,
-                        "FirmwareStatusNotification": MessageTrigger.firmware_status_notification, "Heartbeat": MessageTrigger.heartbeat,
-                        "MeterValues": MessageTrigger.meter_values, "StatusNotification": MessageTrigger.status_notification}
-        trigger = trigger_map.get(requested_message, MessageTrigger.heartbeat)
+        params = {"requested_message": requested_message}
+        if connector_id is not None:
+            params["connector_id"] = connector_id
         try:
-            await asyncio.wait_for(self.call(call.TriggerMessage(requested_message=trigger, connector_id=connector_id)), timeout=10)
+            await asyncio.wait_for(
+                self._send_configured("TriggerMessage", call.TriggerMessage, params), timeout=10)
         except asyncio.TimeoutError:
             logger.warning(f"[{self.id}] TriggerMessage timeout")
-
-    async def send_update_firmware(self, location: str, retrieve_date: str, retries: int = 1, retry_interval: int = 60) -> str:
-        await self.call(call.UpdateFirmware(location=location, retrieve_date=retrieve_date, retries=retries, retry_interval=retry_interval))
+            return None
         return "Accepted"
 
-    async def send_get_diagnostics(self, location: str, retries: int = 1, retry_interval: int = 60, start_time: str = None, stop_time: str = None) -> call_result.GetDiagnostics:
-        return await self.call(call.GetDiagnostics(location=location, retries=retries, retry_interval=retry_interval, start_time=start_time, stop_time=stop_time))
+    async def send_update_firmware(self, location: str, retrieve_date: str, retries: int = 1, retry_interval: int = 60):
+        resp = await self._send_configured("UpdateFirmware", call.UpdateFirmware, {
+            "location": location, "retrieve_date": retrieve_date,
+            "retries": retries, "retry_interval": retry_interval})
+        return "Accepted" if resp is not None else None
 
-    async def send_set_charging_profile(self, connector_id: int, cs_charging_profiles: dict) -> str:
-        resp: call_result.SetChargingProfile = await self.call(call.SetChargingProfile(connector_id=connector_id, cs_charging_profiles=cs_charging_profiles))
-        return resp.status
+    async def send_get_diagnostics(self, location: str, retries: int = 1, retry_interval: int = 60, start_time: str = None, stop_time: str = None):
+        return await self._send_configured("GetDiagnostics", call.GetDiagnostics, {
+            "location": location, "retries": retries, "retry_interval": retry_interval,
+            "start_time": start_time, "stop_time": stop_time})
 
-    async def send_clear_charging_profile(self, connector_id: int = None, charging_profile_purpose: str = None, stack_level: int = None, id_: int = None) -> str:
-        from ocpp.v16.enums import ChargingProfilePurposeType
-        kwargs = {}
-        if id_ is not None: kwargs["id"] = id_
-        if connector_id is not None: kwargs["connector_id"] = connector_id
-        if charging_profile_purpose is not None:
-            purpose_map = {"ChargePointMaxProfile": ChargingProfilePurposeType.charge_point_max_profile,
-                           "TxDefaultProfile": ChargingProfilePurposeType.tx_default_profile, "TxProfile": ChargingProfilePurposeType.tx_profile}
-            kwargs["charging_profile_purpose"] = purpose_map.get(charging_profile_purpose, ChargingProfilePurposeType.tx_default_profile)
-        if stack_level is not None: kwargs["stack_level"] = stack_level
-        resp: call_result.ClearChargingProfile = await self.call(call.ClearChargingProfile(**kwargs))
-        return resp.status
+    async def send_set_charging_profile(self, connector_id: int, cs_charging_profiles: dict):
+        resp = await self._send_configured("SetChargingProfile", call.SetChargingProfile, {
+            "connector_id": connector_id, "cs_charging_profiles": cs_charging_profiles})
+        return getattr(resp, "status", None)
 
-    async def send_get_composite_schedule(self, connector_id: int, duration: int, charging_rate_unit: str = "A") -> call_result.GetCompositeSchedule:
-        from ocpp.v16.enums import ChargingRateUnitType
-        unit = ChargingRateUnitType.a if charging_rate_unit == "A" else ChargingRateUnitType.w
-        return await self.call(call.GetCompositeSchedule(connector_id=connector_id, duration=duration, charging_rate_unit=unit))
+    async def send_clear_charging_profile(self, connector_id: int = None, charging_profile_purpose: str = None, stack_level: int = None, id_: int = None):
+        params = {}
+        if id_ is not None: params["id"] = id_
+        if connector_id is not None: params["connector_id"] = connector_id
+        if charging_profile_purpose is not None: params["charging_profile_purpose"] = charging_profile_purpose
+        if stack_level is not None: params["stack_level"] = stack_level
+        resp = await self._send_configured("ClearChargingProfile", call.ClearChargingProfile, params)
+        return getattr(resp, "status", None)
 
-    async def send_get_local_list_version(self) -> call_result.GetLocalListVersion:
-        return await self.call(call.GetLocalListVersion())
+    async def send_get_composite_schedule(self, connector_id: int, duration: int, charging_rate_unit: str = "A"):
+        return await self._send_configured("GetCompositeSchedule", call.GetCompositeSchedule, {
+            "connector_id": connector_id, "duration": duration, "charging_rate_unit": charging_rate_unit})
 
-    async def send_send_local_list(self, list_version: int, update_type: str, local_authorization_list: list = None) -> call_result.SendLocalList:
-        from ocpp.v16.enums import UpdateType
-        utype = UpdateType.differential if update_type == "Differential" else UpdateType.full
-        kwargs = {"list_version": list_version, "update_type": utype}
-        if local_authorization_list: kwargs["local_authorization_list"] = local_authorization_list
-        return await self.call(call.SendLocalList(**kwargs))
+    async def send_get_local_list_version(self):
+        return await self._send_configured("GetLocalListVersion", call.GetLocalListVersion, {})
 
-    async def send_cancel_reservation(self, reservation_id: int) -> str:
-        resp: call_result.CancelReservation = await self.call(call.CancelReservation(reservation_id=reservation_id))
-        return resp.status
+    async def send_send_local_list(self, list_version: int, update_type: str, local_authorization_list: list = None):
+        return await self._send_configured("SendLocalList", call.SendLocalList, {
+            "list_version": list_version, "update_type": update_type,
+            "local_authorization_list": local_authorization_list})
 
-    async def send_reserve_now(self, connector_id: int, expiry_date: str, id_tag: str, reservation_id: int = None, parent_id_tag: str = None) -> str:
+    async def send_cancel_reservation(self, reservation_id: int):
+        resp = await self._send_configured("CancelReservation", call.CancelReservation,
+                                           {"reservation_id": reservation_id})
+        return getattr(resp, "status", None)
+
+    async def send_reserve_now(self, connector_id: int, expiry_date: str, id_tag: str, reservation_id: int = None, parent_id_tag: str = None):
         if expiry_date and not expiry_date.endswith('Z'):
             if re.match(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$', expiry_date):
                 expiry_date = expiry_date + ':00Z'
             elif not expiry_date.endswith('Z'):
                 expiry_date = expiry_date + 'Z'
-        kwargs: dict = {"connector_id": connector_id, "expiry_date": expiry_date, "id_tag": id_tag,
-                         "reservation_id": reservation_id if reservation_id else random.randint(10000, 99999)}
+        params: dict = {"connector_id": connector_id, "expiry_date": expiry_date, "id_tag": id_tag}
+        if reservation_id is not None:
+            params["reservation_id"] = reservation_id
+        else:
+            # OCPP 1.6 reservationId 必填，未传时自动生成
+            params["reservation_id"] = random.randint(10000, 99999)
         if parent_id_tag is not None:
-            kwargs["parent_id_tag"] = parent_id_tag
-        resp: call_result.ReserveNow = await self.call(call.ReserveNow(**kwargs))
-        return resp.status
+            params["parent_id_tag"] = parent_id_tag
+        resp = await self._send_configured("ReserveNow", call.ReserveNow, params)
+        return getattr(resp, "status", None)
 
     # ==================== 连接管理 ====================
 
@@ -327,9 +423,10 @@ class ChargePointHandler(BaseChargePoint):
         publish(OcppMessage(charge_box_id=self.id, direction="OUT", action="Raw Send", payload={"data": raw_data[:500]}))
         await self._connection.send(raw_data)
 
-    async def send_data_transfer(self, vendor_id: str, message_id: str = None, data: str = None) -> call_result.DataTransfer:
+    async def send_data_transfer(self, vendor_id: str, message_id: str = None, data: str = None):
         """下发 DataTransfer 消息"""
-        return await self.call(call.DataTransfer(vendor_id=vendor_id, message_id=message_id, data=data))
+        return await self._send_configured("DataTransfer", call.DataTransfer, {
+            "vendor_id": vendor_id, "message_id": message_id, "data": data})
 
     async def on_disconnect(self):
         logger.info(f"[{self.id}] Disconnected")

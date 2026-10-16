@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from packaging.version import Version
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,7 +25,7 @@ from models.schema import ChargePoint, Transaction, OcppTag, Connector, MeterVal
 from services import cp_service, auth_service, transaction_service
 from ocpp_server.server import get_connection, get_online_charge_points
 from ocpp_server.message_bus import get_history_page
-from ocpp_server import handler_config
+from ocpp_server import handler_config, message_config
 
 REPO = "littlejazzcat/OCPP1.6_Server"
 GITEE_REPO = "littlejazzcat/OCPP1.6_Server"
@@ -110,6 +110,8 @@ async def api_get_config(charge_box_id: str, key: str = ""):
         result = await handler.send_get_configuration(keys)
     except Exception as e:
         raise HTTPException(status_code=504, detail=f"GetConfiguration failed: {e}")
+    if result is None:
+        return {"configuration_key": None, "unknown_key": None, "note": "raw sent"}
     return {
         "configuration_key": result.configuration_key,
         "unknown_key": result.unknown_key,
@@ -130,6 +132,13 @@ async def api_unlock(charge_box_id: str, connector_id: int):
     return {"status": await handler.send_unlock_connector(connector_id)}
 
 
+@app.post("/api/charge-points/{charge_box_id}/change-availability")
+async def api_change_availability(charge_box_id: str, connector_id: int, type: str = "Operative"):
+    handler = get_connection(charge_box_id)
+    if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
+    return {"status": await handler.send_change_availability(connector_id, type)}
+
+
 @app.post("/api/charge-points/{charge_box_id}/update-firmware")
 async def api_update_firmware(charge_box_id: str, location: str, retrieve_date: str, retries: int = 1, retry_interval: int = 60):
     handler = get_connection(charge_box_id)
@@ -142,6 +151,8 @@ async def api_get_diagnostics(charge_box_id: str, location: str, retries: int = 
     handler = get_connection(charge_box_id)
     if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
     result = await handler.send_get_diagnostics(location, retries, retry_interval, start_time, stop_time)
+    if result is None:
+        return {"file_name": None, "note": "raw sent"}
     return {"file_name": result.file_name}
 
 
@@ -189,6 +200,8 @@ async def api_get_composite_schedule(charge_box_id: str, connector_id: int, dura
     handler = get_connection(charge_box_id)
     if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
     result = await handler.send_get_composite_schedule(connector_id, duration, charging_rate_unit)
+    if result is None:
+        return {"status": None, "note": "raw sent"}
     return {"status": result.status, "connector_id": result.connector_id, "schedule_start": result.schedule_start, "charging_schedule": result.charging_schedule}
 
 
@@ -196,14 +209,20 @@ async def api_get_composite_schedule(charge_box_id: str, connector_id: int, dura
 async def api_get_local_list(charge_box_id: str):
     handler = get_connection(charge_box_id)
     if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
-    return {"list_version": (await handler.send_get_local_list_version()).list_version}
+    result = await handler.send_get_local_list_version()
+    if result is None:
+        return {"list_version": None, "note": "raw sent"}
+    return {"list_version": result.list_version}
 
 
 @app.post("/api/charge-points/{charge_box_id}/send-local-list")
 async def api_send_local_list(charge_box_id: str, list_version: int, update_type: str):
     handler = get_connection(charge_box_id)
     if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
-    return {"status": (await handler.send_send_local_list(list_version, update_type)).status}
+    result = await handler.send_send_local_list(list_version, update_type)
+    if result is None:
+        return {"status": None, "note": "raw sent"}
+    return {"status": result.status}
 
 
 @app.post("/api/charge-points/{charge_box_id}/trigger")
@@ -244,6 +263,8 @@ async def api_data_transfer(charge_box_id: str, vendor_id: str, message_id: str 
     handler = get_connection(charge_box_id)
     if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
     result = await handler.send_data_transfer(vendor_id, message_id, data)
+    if result is None:
+        return {"status": None, "data": None, "note": "raw sent"}
     return {"status": result.status, "data": result.data}
 
 
@@ -366,6 +387,122 @@ async def api_set_handler_config(action: str, status: str = None, behavior: str 
     if interval is not None: config["interval"] = interval
     handler_config.set_config(action, config)
     return handler_config.get_all_configs()
+
+
+# ==================== 报文构成配置 API（Messages 页） ====================
+
+MSG_GROUPS = [
+    {"name": "Transaction Control", "actions": ["RemoteStartTransaction", "RemoteStopTransaction"]},
+    {"name": "Device Control", "actions": ["Reset", "UnlockConnector", "ChangeAvailability"]},
+    {"name": "Configuration", "actions": ["ChangeConfiguration", "GetConfiguration", "ClearCache"]},
+    {"name": "Firmware Management", "actions": ["UpdateFirmware", "GetDiagnostics"]},
+    {"name": "Local Auth List", "actions": ["GetLocalListVersion", "SendLocalList"]},
+    {"name": "Smart Charging", "actions": ["SetChargingProfile", "ClearChargingProfile", "GetCompositeSchedule"]},
+    {"name": "Remote Trigger", "actions": ["TriggerMessage"]},
+    {"name": "Reservation", "actions": ["ReserveNow", "CancelReservation"]},
+    {"name": "Custom", "actions": ["DataTransfer"]},
+]
+
+# 自动应答分组（前端 key 带 .conf 后缀区分同名命令）
+REPLY_GROUPS = [
+    {"name": "Auto Replies (CALLRESULT)", "reply": True,
+     "actions": ["BootNotification.conf", "Heartbeat.conf", "Authorize.conf", "StartTransaction.conf",
+                 "StopTransaction.conf", "MeterValues.conf", "StatusNotification.conf", "DataTransfer.conf",
+                 "DiagnosticsStatusNotification.conf", "FirmwareStatusNotification.conf"]},
+]
+
+
+def _reply_key(action: str) -> str:
+    """BootNotification → BootNotification.conf"""
+    return f"{action}.conf"
+
+
+def _reply_action(key: str) -> str:
+    """BootNotification.conf → BootNotification"""
+    return key[:-5] if key.endswith(".conf") else key
+
+
+@app.get("/api/message-config")
+async def api_get_message_config():
+    defaults = message_config.get_defaults()
+    reply_defaults = message_config.get_reply_defaults()
+    messages = {}
+    for action, fields in message_config.FIELD_DEFS.items():
+        cfg = message_config.get_config(action) or {}
+        field_list = []
+        for name, fdef in fields.items():
+            fcfg = cfg.get(name, {})
+            dcfg = defaults.get(action, {}).get(name, {})
+            field_list.append({
+                "name": name,
+                "type": fdef.get("type", "string"),
+                "required": fdef.get("required", False),
+                "runtime": fdef.get("runtime", False),
+                "options": list(fdef.get("options", {}).keys()),
+                "present": fcfg.get("present", True),
+                "value": fcfg.get("value"),
+                "value_present": fcfg.get("value_present", True),
+                "default": {
+                    "present": dcfg.get("present", True),
+                    "value": dcfg.get("value"),
+                    "value_present": dcfg.get("value_present", True),
+                },
+            })
+        messages[action] = {"fields": field_list, "reply": False}
+    for action, fields in message_config.REPLY_FIELD_DEFS.items():
+        cfg = message_config.get_reply_config(action) or {}
+        field_list = []
+        for name, fdef in fields.items():
+            fcfg = cfg.get(name, {})
+            dcfg = reply_defaults.get(action, {}).get(name, {})
+            field_list.append({
+                "name": name,
+                "type": fdef.get("type", "string"),
+                "required": fdef.get("required", False),
+                "runtime": fdef.get("runtime", False),
+                "options": list(fdef.get("options", {}).keys()),
+                "present": fcfg.get("present", True),
+                "value": fcfg.get("value"),
+                "value_present": fcfg.get("value_present", True),
+                "default": {
+                    "present": dcfg.get("present", True),
+                    "value": dcfg.get("value"),
+                    "value_present": dcfg.get("value_present", True),
+                },
+            })
+        messages[_reply_key(action)] = {"fields": field_list, "reply": True}
+    return {"groups": MSG_GROUPS + REPLY_GROUPS, "messages": messages}
+
+
+@app.post("/api/message-config/reset")
+async def api_reset_message_config():
+    message_config.reset_defaults()
+    message_config.reset_reply_defaults()
+    return {"ok": True}
+
+
+@app.post("/api/message-config/{action}")
+async def api_set_message_config(action: str, request: Request):
+    body = await request.json()
+    fields = body.get("fields", {}) if isinstance(body, dict) else {}
+    if action in message_config.get_all():
+        message_config.set_config(action, fields)
+        return {"ok": True}
+    bare = _reply_action(action)
+    if bare in message_config.get_reply_all():
+        message_config.set_reply_config(bare, fields)
+        return {"ok": True}
+    raise HTTPException(status_code=404, detail="Unknown message action")
+
+
+@app.post("/api/charge-points/{charge_box_id}/send-configured")
+async def api_send_configured(charge_box_id: str, action: str):
+    handler = get_connection(charge_box_id)
+    if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
+    if action not in message_config.get_all():
+        raise HTTPException(status_code=400, detail="Unknown message action")
+    resp = await handler.send_from_config(action)
+    return {"status": getattr(resp, "status", None) or "sent"}
 
 
 # ==================== 更新检测 API ====================
