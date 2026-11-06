@@ -170,6 +170,86 @@ def _build_default_configs() -> dict:
 # 运行时配置（内存级）
 _configs: dict[str, dict[str, dict]] = _build_default_configs()
 
+# 自定义字段（按添加顺序保存，键名原样发送）
+_custom_fields: dict[str, list[dict]] = {}
+_custom_reply_fields: dict[str, list[dict]] = {}
+
+# violation_check 开关：{action: True} = 跳过该入站 CALL 的 schema 校验，直接应答
+_reply_skip_validation: dict[str, bool] = {}
+
+
+def get_skip_validation(action: str) -> bool:
+    """该应答对应入站 CALL 是否跳过 schema 校验"""
+    return _reply_skip_validation.get(action, False)
+
+
+def set_skip_validation(action: str, enabled: bool):
+    if enabled:
+        _reply_skip_validation[action] = True
+    else:
+        _reply_skip_validation.pop(action, None)
+
+
+def parse_custom_value(value):
+    """自定义字段值：JSON 优先解析（数字/布尔/null/对象），失败按字符串"""
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except (ValueError, TypeError):
+        return value
+
+
+def _normalize_custom(items) -> list[dict]:
+    """过滤空字段名，保留顺序"""
+    result = []
+    for it in items or []:
+        name = str(it.get("name") or "").strip()
+        if not name:
+            continue
+        result.append({"name": name, "value": it.get("value")})
+    return result
+
+
+def get_custom_fields(action: str) -> list[dict]:
+    """命令报文的自定义字段（原始输入，供 UI 回显）"""
+    return _custom_fields.get(action, [])
+
+
+def set_custom_fields(action: str, items):
+    norm = _normalize_custom(items)
+    if norm:
+        _custom_fields[action] = norm
+    else:
+        _custom_fields.pop(action, None)
+
+
+def get_custom_payload(action: str) -> dict:
+    """命令报文自定义字段 → {name: parsed_value}（键原样，顺序保留）"""
+    result: dict[str, Any] = {}
+    for it in _custom_fields.get(action, []):
+        result[it["name"]] = parse_custom_value(it.get("value"))
+    return result
+
+
+def get_reply_custom_fields(action: str) -> list[dict]:
+    return _custom_reply_fields.get(action, [])
+
+
+def set_reply_custom_fields(action: str, items):
+    norm = _normalize_custom(items)
+    if norm:
+        _custom_reply_fields[action] = norm
+    else:
+        _custom_reply_fields.pop(action, None)
+
+
+def get_reply_custom_payload(action: str) -> dict:
+    result: dict[str, Any] = {}
+    for it in _custom_reply_fields.get(action, []):
+        result[it["name"]] = parse_custom_value(it.get("value"))
+    return result
+
 
 # ==================== 查询 / 修改 ====================
 
@@ -202,6 +282,7 @@ def set_config(action: str, fields: dict):
 def reset_defaults():
     global _configs
     _configs = _build_default_configs()
+    _custom_fields.clear()
 
 
 # ==================== payload 构建 ====================
@@ -382,6 +463,8 @@ def set_reply_config(action: str, fields: dict):
 def reset_reply_defaults():
     global _reply_configs
     _reply_configs = _build_default_reply_configs()
+    _custom_reply_fields.clear()
+    _reply_skip_validation.clear()
 
 
 def _convert_reply(action: str, field: str, value):

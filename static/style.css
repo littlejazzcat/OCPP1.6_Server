@@ -214,6 +214,22 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 .msgcfg-head .handler-status { margin-right: 10px; }
 .msgcfg-head .btn { margin-left: 6px; }
 .msgcfg-fields { padding: 4px 16px 10px 16px; background: #fcfcfc; }
+
+/* 自定义字段行 */
+.msgcfg-custom { margin-top: 8px; border-top: 1px dashed #e6e6e6; padding-top: 8px; }
+.msgcfg-custom-empty { font-size: 12px; color: #bbb; padding: 2px 0; }
+.msgcfg-custom-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.msgcfg-custom-row input {
+  flex: 1; padding: 6px 8px; border: 1px solid #ddd; border-radius: 4px;
+  font-size: 13px; font-family: Consolas, monospace;
+}
+.msgcfg-custom-row .msgcfg-custom-name { flex: 0 0 34%; }
+
+/* violation_check 开关（开启=跳过入站校验，风险模式） */
+.btn.skip-check.active {
+  background: #ea4335; color: #fff; border-color: #ea4335; font-weight: 600;
+}
+.btn.skip-check.active:hover { background: #d33426; }
 .msgcfg-table { width: 100%; border-collapse: collapse; }
 .msgcfg-table th {
   text-align: left; font-size: 11px; color: #999; font-weight: 600;

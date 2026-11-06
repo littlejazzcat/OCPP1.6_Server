@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import (
-    Integer, String, Boolean, Float, DateTime, ForeignKey, JSON, func,
+    Integer, String, Boolean, Float, DateTime, ForeignKey, JSON, Text, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -68,6 +68,7 @@ class Transaction(Base):
     meter_start: Mapped[int] = mapped_column(Integer, default=0, comment="起始电表读数(Wh)")
     meter_stop: Mapped[Optional[int]] = mapped_column(Integer, comment="结束电表读数(Wh)")
     stop_reason: Mapped[Optional[str]] = mapped_column(String(64), comment="停止原因")
+    violations: Mapped[Optional[str]] = mapped_column(Text, comment="软校验违规字段（放行时记录）")
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     meter_values: Mapped[list["MeterValue"]] = relationship(back_populates="transaction", cascade="all, delete-orphan")

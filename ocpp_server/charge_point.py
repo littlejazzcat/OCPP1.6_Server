@@ -32,6 +32,14 @@ from .message_config import expand_dotted
 logger = logging.getLogger("ocpp_server")
 
 
+def _safe_iso(value) -> datetime:
+    """容错解析 ISO 8601（violation_check 开启时可能收到脏值，回退到当前时间）"""
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return datetime.now(tz=timezone.utc)
+
+
 class ChargePointHandler(BaseChargePoint):
     """处理单个充电桩的 OCPP 消息"""
 
@@ -39,6 +47,7 @@ class ChargePointHandler(BaseChargePoint):
         super().__init__(charge_box_id, connection, response_timeout=10)
         self._charge_point_db_id: int | None = None
         self._pending_actions: dict[str, str] = {}
+        self._last_violations: list[dict] = []
 
     async def route_message(self, raw_msg):
         """覆写 route_message，捕获所有入站消息（包括 CALLRESULT）"""
@@ -56,8 +65,48 @@ class ChargePointHandler(BaseChargePoint):
                                 payload=display_payload, msg_type=msg_type))
         await super().route_message(raw_msg)
 
+    def _soft_validate_payload(self, msg) -> list[dict]:
+        """非阻断式 schema 诊断：返回违规字段列表（不抛异常）"""
+        try:
+            from ocpp.messages import get_validator
+            validator = get_validator(2, msg.action, self._ocpp_version)
+            errors = sorted(validator.iter_errors(msg.payload),
+                            key=lambda e: [str(p) for p in e.absolute_path])
+        except Exception as e:
+            logger.warning(f"[{self.id}] 软校验无法执行: {e}")
+            return []
+        result = []
+        for err in errors:
+            path = ".".join(str(p) for p in err.absolute_path) or "(root)"
+            val = err.instance
+            if isinstance(val, (dict, list)):
+                val = str(val)[:80]
+            result.append({"field": path, "value": str(val)[:80], "message": err.message[:160]})
+        return result
+
     async def _handle_call(self, msg):
-        """覆写 _handle_call：handler 返回 None（Drop / 已裸发）时库会崩，这里拦截"""
+        """覆写 _handle_call：
+        1. violation_check 开关打开时不校验入站报文，直接进入处理器
+        2. handler 返回 None（Drop / 已裸发）时库会崩，这里拦截
+        """
+        handlers = self.route_map.get(msg.action)
+        skip_set = False
+        self._last_violations = []
+        if handlers is not None and message_config.get_skip_validation(msg.action):
+            # 软校验：放行但仍诊断违规字段
+            self._last_violations = self._soft_validate_payload(msg)
+            if self._last_violations:
+                desc = "; ".join(f"{v['field']}={v['value']}" for v in self._last_violations)
+                logger.warning(f"[{self.id}] {msg.action} 违规字段（已放行）: {desc}")
+                publish(OcppMessage(charge_box_id=self.id, direction="IN",
+                                    action=f"{msg.action} ⚠违规放行",
+                                    payload={"violations": self._last_violations}))
+            else:
+                logger.info(f"[{self.id}] {msg.action}: violation_check 开启，入站报文无违规")
+            if not handlers.get("_skip_schema_validation"):
+                handlers["_skip_schema_validation"] = True
+                skip_set = True
+                logger.info(f"[{self.id}] {msg.action}: violation_check 开启，跳过入站校验")
         try:
             return await super()._handle_call(msg)
         except TypeError as e:
@@ -66,6 +115,9 @@ class ChargePointHandler(BaseChargePoint):
                 logger.info(f"[{self.id}] {msg.action}: 应答被丢弃（Drop / 裸发）")
                 return None
             raise
+        finally:
+            if skip_set:
+                handlers["_skip_schema_validation"] = False
 
     async def _send(self, message):
         """覆写 _send，捕获所有发出的消息"""
@@ -170,7 +222,7 @@ class ChargePointHandler(BaseChargePoint):
             tx_id = await transaction_service.start_transaction(
                 db=db, charge_point_id=self._charge_point_db_id or 0,
                 connector_id=connector_id, id_tag=id_tag, meter_start=meter_start,
-                start_timestamp=datetime.fromisoformat(timestamp))
+                start_timestamp=_safe_iso(timestamp))
             await cp_service.update_connector_status(db, self._charge_point_db_id or 0, connector_id, "Charging")
             await db.commit()
         params = {"transaction_id": tx_id, "id_tag_info.status": auth_status}
@@ -190,7 +242,8 @@ class ChargePointHandler(BaseChargePoint):
                 return None
         async with async_session() as db:
             await transaction_service.stop_transaction(db=db, transaction_id=transaction_id, meter_stop=meter_stop,
-                                                        end_timestamp=datetime.fromisoformat(timestamp), stop_reason=reason)
+                                                        end_timestamp=_safe_iso(timestamp), stop_reason=reason,
+                                                        violations=self._last_violations or None)
             tx = await transaction_service.get_by_transaction_id(db, transaction_id)
             if tx and self._charge_point_db_id:
                 await cp_service.update_connector_status(db, self._charge_point_db_id, tx.connector_id, "Available")
@@ -203,9 +256,11 @@ class ChargePointHandler(BaseChargePoint):
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="MeterValues (CALL)",
                             payload={"connector_id": connector_id, **kwargs, "meter_value": meter_value}))
         async with async_session() as db:
-            for sample in meter_value:
+            for sample in meter_value or []:
+                if not isinstance(sample, dict):
+                    continue
                 await transaction_service.add_meter_value(db=db, transaction_id=transaction_id or 0,
-                                                           connector_id=connector_id, timestamp=datetime.fromisoformat(sample["timestamp"]), value=sample)
+                                                           connector_id=connector_id, timestamp=_safe_iso(sample.get("timestamp")), value=sample)
             await db.commit()
         return await self._reply_configured("MeterValues", call_result.MeterValues, {}, call_unique_id)
 
@@ -248,6 +303,10 @@ class ChargePointHandler(BaseChargePoint):
     async def _send_configured(self, action: str, call_cls, params: dict):
         """按 Messages 页配置构建 payload：合法走 ocpp 库，非法裸发"""
         payload = message_config.build_payload(action, params)
+        custom = message_config.get_custom_payload(action)
+        if custom:
+            logger.info(f"[{self.id}] {action} 含 {len(custom)} 个自定义字段，直接裸发")
+            return await self._raw_call(action, payload, extra=custom)
         if message_config.has_null_value(payload):
             logger.warning(f"[{self.id}] {action} 含 null 值（库会剥除），改裸发")
             return await self._raw_call(action, payload)
@@ -257,10 +316,15 @@ class ChargePointHandler(BaseChargePoint):
             logger.warning(f"[{self.id}] {action} 校验失败，改裸发: {e}")
             return await self._raw_call(action, payload)
 
-    async def _raw_call(self, action: str, payload: dict):
-        """裸发 CALL 报文（绕过 schema 校验，camelCase 键），不等待响应"""
+    async def _raw_call(self, action: str, payload: dict, extra: dict = None):
+        """裸发 CALL 报文（绕过 schema 校验，camelCase 键），不等待响应
+
+        extra：自定义字段，键名原样、按顺序追加在默认字段之后
+        """
         msg_id = str(uuid4())
         camel = snake_to_camel_case(payload)
+        if extra:
+            camel.update(extra)
         raw = json.dumps([2, msg_id, action, camel], separators=(",", ":"))
         logger.info(f"[{self.id}] Raw send [{action}]: {raw[:300]}")
         publish(OcppMessage(charge_box_id=self.id, direction="OUT",
@@ -270,10 +334,12 @@ class ChargePointHandler(BaseChargePoint):
         await self._connection.send(raw)
         return None
 
-    async def _raw_result(self, action: str, payload: dict, msg_id: str = None):
+    async def _raw_result(self, action: str, payload: dict, msg_id: str = None, extra: dict = None):
         """裸发 CALLRESULT（绕过 schema 校验，camelCase 嵌套键）"""
         reply_id = msg_id or str(uuid4())
         camel = snake_to_camel_case(expand_dotted(payload))
+        if extra:
+            camel.update(extra)
         raw = json.dumps([3, reply_id, camel], separators=(",", ":"))
         logger.info(f"[{self.id}] Raw result [{action}]: {raw[:300]}")
         publish(OcppMessage(charge_box_id=self.id, direction="OUT",
@@ -285,6 +351,10 @@ class ChargePointHandler(BaseChargePoint):
     async def _reply_configured(self, action: str, result_cls, params: dict, call_unique_id: str = None):
         """按应答配置构建 CALLRESULT：合法返回对象（库发送），非法裸发并返回 None"""
         payload = message_config.build_reply_payload(action, params)
+        custom = message_config.get_reply_custom_payload(action)
+        if custom:
+            logger.info(f"[{self.id}] {action}.conf 含 {len(custom)} 个自定义字段，直接裸发")
+            return await self._raw_result(action, payload, call_unique_id, extra=custom)
         if message_config.has_null_value(payload):
             logger.warning(f"[{self.id}] {action}.conf 含 null 值，改裸发")
             return await self._raw_result(action, payload, call_unique_id)

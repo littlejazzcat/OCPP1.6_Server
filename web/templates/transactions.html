@@ -65,6 +65,9 @@ function renderTxTable(txs) {
   }
   tbody.innerHTML = txs.map(tx => {
     const meterUsed = tx.meter_stop ? (tx.meter_stop - tx.meter_start) : '-';
+    const viol = tx.violations
+      ? ` <span style="color:#ea4335;cursor:help;" title="${String(tx.violations).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">⚠</span>`
+      : "";
     return `<tr>
       <td>${tx.transaction_id}</td>
       <td>${tx.charge_point_id}</td>
@@ -75,7 +78,7 @@ function renderTxTable(txs) {
       <td>${tx.meter_start}</td>
       <td>${tx.meter_stop || '-'}</td>
       <td><strong>${meterUsed}</strong></td>
-      <td>${tx.stop_reason || '-'}</td>
+      <td>${tx.stop_reason || '-'}${viol}</td>
     </tr>`;
   }).join('');
 }

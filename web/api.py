@@ -280,7 +280,8 @@ async def api_list_transactions(limit: int = 10, offset: int = 0):
                          "connector_id": tx.connector_id, "id_tag": tx.id_tag,
                          "start_timestamp": tx.start_timestamp.isoformat(),
                          "end_timestamp": tx.end_timestamp.isoformat() if tx.end_timestamp else None,
-                         "meter_start": tx.meter_start, "meter_stop": tx.meter_stop, "stop_reason": tx.stop_reason}
+                         "meter_start": tx.meter_start, "meter_stop": tx.meter_stop, "stop_reason": tx.stop_reason,
+                         "violations": tx.violations}
                         for tx in txs],
         "total": total,
     }
@@ -448,7 +449,8 @@ async def api_get_message_config():
                     "value_present": dcfg.get("value_present", True),
                 },
             })
-        messages[action] = {"fields": field_list, "reply": False}
+        messages[action] = {"fields": field_list, "reply": False,
+                            "custom_fields": message_config.get_custom_fields(action)}
     for action, fields in message_config.REPLY_FIELD_DEFS.items():
         cfg = message_config.get_reply_config(action) or {}
         field_list = []
@@ -470,7 +472,9 @@ async def api_get_message_config():
                     "value_present": dcfg.get("value_present", True),
                 },
             })
-        messages[_reply_key(action)] = {"fields": field_list, "reply": True}
+        messages[_reply_key(action)] = {"fields": field_list, "reply": True,
+                                        "skip_validation": message_config.get_skip_validation(action),
+                                        "custom_fields": message_config.get_reply_custom_fields(action)}
     return {"groups": MSG_GROUPS + REPLY_GROUPS, "messages": messages}
 
 
@@ -484,13 +488,23 @@ async def api_reset_message_config():
 @app.post("/api/message-config/{action}")
 async def api_set_message_config(action: str, request: Request):
     body = await request.json()
-    fields = body.get("fields", {}) if isinstance(body, dict) else {}
+    if not isinstance(body, dict):
+        body = {}
+    fields = body.get("fields", {})
+    custom = body.get("custom_fields")
+    skip_validation = body.get("skip_validation")
     if action in message_config.get_all():
         message_config.set_config(action, fields)
+        if custom is not None:
+            message_config.set_custom_fields(action, custom)
         return {"ok": True}
     bare = _reply_action(action)
     if bare in message_config.get_reply_all():
         message_config.set_reply_config(bare, fields)
+        if custom is not None:
+            message_config.set_reply_custom_fields(bare, custom)
+        if skip_validation is not None:
+            message_config.set_skip_validation(bare, bool(skip_validation))
         return {"ok": True}
     raise HTTPException(status_code=404, detail="Unknown message action")
 

@@ -1018,7 +1018,7 @@ function renderMsgCfgs() {
       const msg = msgCfgData.messages[action];
       if (!msg) continue;
       if (msg.reply) replyCount += 1; else cmdCount += 1;
-      const modified = isMsgModified(action, msg.fields);
+      const modified = isMsgModified(action, msg);
       if (modified) modCount += 1;
       if (!action.toLowerCase().includes(q)) continue;
       if (msgFilter === 'modified' && !modified) continue;
@@ -1026,7 +1026,10 @@ function renderMsgCfgs() {
         const d = f.default || {};
         return f.present !== d.present || f.value_present !== d.value_present || String(f.value) !== String(d.value);
       }).map(f => f.name);
-      const desc = (msg.reply ? "reply · " : "") + `${msg.fields.length} fields` + (modFields.length ? ` · Modified: ${modFields.join(', ')}` : "");
+      const customCount = (msg.custom_fields || []).length;
+      const desc = (msg.reply ? "reply · " : "") + `${msg.fields.length} fields`
+        + (customCount ? ` +${customCount} custom` : "")
+        + (modFields.length ? ` · Modified: ${modFields.join(', ')}` : "");
       groupHtml += `<div class="msgcfg-item">
         <div class="msgcfg-head" onclick="toggleMsgCfg('${action}')">
           <div class="handler-info">
@@ -1034,12 +1037,15 @@ function renderMsgCfgs() {
             <div class="handler-desc">${desc}</div>
           </div>
           <span class="handler-status ${modified ? 'status-pending' : 'status-ack'}">${modified ? 'Modified' : 'Default'}</span>
+          ${msg.reply ? `<button class="btn btn-sm skip-check ${msg.skip_validation ? 'active' : ''}" onclick="event.stopPropagation(); toggleSkipValidation('${action}')" title="开：入站 CALL 不校验 schema，直接回 CALLRESULT；关：严格校验">violation_check</button>` : ""}
+          <button class="btn btn-sm" onclick="event.stopPropagation(); addCustomField('${action}')" title="追加自定义字段">Add</button>
           <button class="btn btn-sm" onclick="event.stopPropagation(); toggleMsgCfg('${action}')">Configure</button>
           ${msg.reply ? "" : `<button class="btn btn-sm" onclick="event.stopPropagation(); sendFromConfig('${action}')" title="按当前配置直接发送">▶ 发送</button>`}
           <span class="msgcfg-caret">${msgCfgExpanded[action] ? "▾" : "▸"}</span>
         </div>
         <div class="msgcfg-fields" id="msgcfg-fields-${action}" style="display:${msgCfgExpanded[action] ? "block" : "none"}">
           ${renderFields(action, msg.fields)}
+          ${renderCustomFields(action, msg.custom_fields || [])}
         </div>
       </div>`;
     }
@@ -1059,11 +1065,70 @@ function setMsgFilter(f) {
   renderMsgCfgs();
 }
 
-function isMsgModified(action, fields) {
-  return fields.some(f => {
+function isMsgModified(action, msg) {
+  if (msg.skip_validation) return true;
+  if ((msg.custom_fields || []).length) return true;
+  return msg.fields.some(f => {
     const d = f.default || {present: true, value: "", value_present: true};
     return f.present !== d.present || f.value_present !== d.value_present || String(f.value) !== String(d.value);
   });
+}
+
+async function toggleSkipValidation(action) {
+  const msg = msgCfgData.messages[action];
+  if (!msg) return;
+  msg.skip_validation = !msg.skip_validation;
+  try {
+    await fetch(`/api/message-config/${action}`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({skip_validation: msg.skip_validation}),
+    });
+  } catch (e) {}
+  renderMsgCfgs();
+}
+
+function escapeAttr(s) {
+  return String(s ?? "").replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renderCustomFields(action, items) {
+  let html = '<div class="msgcfg-custom">';
+  if (!items.length) {
+    html += '<div class="msgcfg-custom-empty">无自定义字段（点 Add 追加）</div>';
+  }
+  items.forEach((it, idx) => {
+    html += `<div class="msgcfg-custom-row">
+      <input type="text" class="msgcfg-custom-name" value="${escapeAttr(it.name)}" placeholder="字段名称" onchange="updateCustomField('${action}', ${idx}, 'name', this.value)">
+      <input type="text" class="msgcfg-custom-value" value="${escapeAttr(it.value)}" placeholder="字段内容（JSON 或文本）" onchange="updateCustomField('${action}', ${idx}, 'value', this.value)">
+      <button class="btn btn-sm btn-danger" onclick="removeCustomField('${action}', ${idx})">删除</button>
+    </div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+function addCustomField(action) {
+  const msg = msgCfgData.messages[action];
+  if (!msg) return;
+  if (!msg.custom_fields) msg.custom_fields = [];
+  msg.custom_fields.push({name: "", value: ""});
+  msgCfgExpanded[action] = true;
+  renderMsgCfgs();
+}
+
+function updateCustomField(action, idx, key, value) {
+  const msg = msgCfgData.messages[action];
+  if (!msg || !msg.custom_fields || !msg.custom_fields[idx]) return;
+  msg.custom_fields[idx][key] = value;
+  saveMsgCfg(action);
+}
+
+function removeCustomField(action, idx) {
+  const msg = msgCfgData.messages[action];
+  if (!msg || !msg.custom_fields) return;
+  msg.custom_fields.splice(idx, 1);
+  saveMsgCfg(action);
+  renderMsgCfgs();
 }
 
 function renderFields(action, fields) {
@@ -1126,7 +1191,7 @@ async function saveMsgCfg(action) {
   try {
     await fetch(`/api/message-config/${action}`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({fields}),
+      body: JSON.stringify({fields, custom_fields: msg.custom_fields || []}),
     });
   } catch (e) {}
 }

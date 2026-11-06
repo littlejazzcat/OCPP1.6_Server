@@ -1,5 +1,6 @@
 """事务管理服务"""
 
+import json
 import random
 from datetime import datetime, timezone
 
@@ -45,8 +46,12 @@ async def stop_transaction(
     meter_stop: int,
     end_timestamp: datetime,
     stop_reason: str = None,
+    violations: list = None,
 ) -> bool:
-    """终止事务"""
+    """终止事务
+
+    violations: 软校验违规字段列表（放行时记录，便于排查）
+    """
     result = await db.execute(
         select(Transaction).where(Transaction.transaction_id == transaction_id)
     )
@@ -57,6 +62,8 @@ async def stop_transaction(
     tx.meter_stop = meter_stop
     tx.end_timestamp = end_timestamp
     tx.stop_reason = stop_reason
+    if violations:
+        tx.violations = json.dumps(violations, ensure_ascii=False)
     await db.flush()
     return True
 
