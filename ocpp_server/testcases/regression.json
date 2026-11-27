@@ -1,6 +1,6 @@
 {
-  "module": "Regression",
-  "order": 7,
+  "module": "SetChargingProfile",
+  "order": 13,
   "cases": [
     {
       "id": "REG-01",
@@ -379,7 +379,7 @@
     },
     {
       "id": "REG-102",
-      "title": "[Supplement] RemoteStart with profile",
+      "title": "RemoteStart with profile",
       "priority": "P1",
       "core": false,
       "precondition": "A 枪空闲",
@@ -473,7 +473,7 @@
     },
     {
       "id": "REG-103",
-      "title": "[Supplement] RemoteStart with wrong purpose",
+      "title": "RemoteStart with wrong purpose",
       "priority": "P2",
       "core": false,
       "precondition": "A 枪空闲",
@@ -511,5 +511,6 @@
       "basis": "§5.16.2",
       "cleanup": []
     }
-  ]
+  ],
+  "group": "Regression"
 }

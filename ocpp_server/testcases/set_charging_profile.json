@@ -58,12 +58,23 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 10000
           },
           "timeout": 10
+        },
+        {
+          "title": "实测功率检查（插枪充电后执行，60 秒窗口）",
+          "action": "Wait",
+          "expectMeter": {
+            "window": 60,
+            "measurand": "Power.Active.Import",
+            "agg": "max",
+            "le": 10000
+          }
         }
       ],
-      "expectNote": "插枪启动充电后实测功率 ≤10kW",
+      "expectNote": "插枪启动充电后执行最后一步，自动取 60 秒内最大功率判定 ≤10kW；无采样则需人工确认",
       "basis": "§5.16.4",
       "cleanup": [
         {
@@ -802,13 +813,24 @@
       "title": "Too many periods (22)",
       "priority": "P1",
       "core": false,
-      "precondition": "基线环境",
+      "precondition": "基线环境；分段上限由前置步骤返回，超限判定以返回值为准",
       "setup": [
         {
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
           "expect": {}
+        },
+        {
+          "title": "读取分段数上限（看报文区返回值）",
+          "action": "GetConfiguration",
+          "payload": {
+            "key": [
+              "ChargingScheduleMaxPeriods"
+            ]
+          },
+          "expect": {},
+          "timeout": 10
         }
       ],
       "steps": [
@@ -924,7 +946,7 @@
         }
       ],
       "expectNote": "KI-01：cJSON 内存池不足导致无应答；应记录为已知缺陷",
-      "basis": "§3.13.5 ChargingScheduleMaxPeriods（对照 CAP-01）",
+      "basis": "§3.13.5 ChargingScheduleMaxPeriods（对照 前置能力键）",
       "cleanup": [
         {
           "title": "清空曲线",
@@ -1558,7 +1580,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 8000
           },
           "timeout": 10
         }
@@ -1654,7 +1677,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 8000
           },
           "timeout": 10
         }
@@ -1694,7 +1718,7 @@
     },
     {
       "id": "SCP-101",
-      "title": "[Supplement] Same chargingProfileId resent",
+      "title": "Same chargingProfileId resent",
       "priority": "P1",
       "core": false,
       "precondition": "基线环境",
@@ -1772,7 +1796,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 8000
           },
           "timeout": 10
         }
@@ -1790,7 +1815,7 @@
     },
     {
       "id": "SCP-103",
-      "title": "[Supplement] stackLevel stacking",
+      "title": "stackLevel stacking",
       "priority": "P1",
       "core": false,
       "precondition": "空环境",
@@ -1868,7 +1893,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 10000
           },
           "timeout": 10
         },
@@ -1899,7 +1925,7 @@
     },
     {
       "id": "SCP-104",
-      "title": "[Supplement] numberPhases on DC",
+      "title": "numberPhases on DC",
       "priority": "P2",
       "core": false,
       "precondition": "空环境",
@@ -1953,7 +1979,7 @@
     },
     {
       "id": "SCP-105",
-      "title": "[Supplement] limit with excess decimals",
+      "title": "limit with excess decimals",
       "priority": "P2",
       "core": false,
       "precondition": "空环境",
@@ -2006,7 +2032,7 @@
     },
     {
       "id": "SCP-107",
-      "title": "[Supplement] Relative profile",
+      "title": "Relative profile",
       "priority": "P1",
       "core": false,
       "precondition": "空环境",
@@ -2064,7 +2090,7 @@
     },
     {
       "id": "SCP-108",
-      "title": "[Supplement] TxProfile without transactionId",
+      "title": "TxProfile without transactionId",
       "priority": "P1",
       "core": false,
       "precondition": "A 枪充电中",
@@ -2103,7 +2129,7 @@
     },
     {
       "id": "SCP-109",
-      "title": "[Supplement] connectorId out of range",
+      "title": "connectorId out of range",
       "priority": "P1",
       "core": false,
       "precondition": "空环境",
@@ -2144,16 +2170,30 @@
     },
     {
       "id": "SCP-110",
-      "title": "[Supplement] stackLevel at capability limit",
+      "title": "stackLevel at capability limit",
       "priority": "P1",
       "core": false,
-      "precondition": "先执行 CAP-01 读取 ChargeProfileMaxStackLevel",
+      "precondition": "前置步骤会读取 ChargeProfileMaxStackLevel，按返回值核对步骤里的 stackLevel",
       "setup": [
         {
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
           "expect": {}
+        },
+        {
+          "title": "读取智能充电能力键（看报文区返回值后判定）",
+          "action": "GetConfiguration",
+          "payload": {
+            "key": [
+              "ChargeProfileMaxStackLevel",
+              "ChargingScheduleAllowedChargingRateUnit",
+              "ChargingScheduleMaxPeriods",
+              "MaxChargingProfilesInstalled"
+            ]
+          },
+          "expect": {},
+          "timeout": 10
         }
       ],
       "steps": [
@@ -2223,16 +2263,30 @@
     },
     {
       "id": "SCP-111",
-      "title": "[Supplement] periods at capability limit",
+      "title": "periods at capability limit",
       "priority": "P1",
       "core": false,
-      "precondition": "先执行 CAP-01 读取 ChargingScheduleMaxPeriods",
+      "precondition": "前置步骤会读取 ChargingScheduleMaxPeriods，按返回值核对步骤段数",
       "setup": [
         {
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
           "expect": {}
+        },
+        {
+          "title": "读取智能充电能力键（看报文区返回值后判定）",
+          "action": "GetConfiguration",
+          "payload": {
+            "key": [
+              "ChargeProfileMaxStackLevel",
+              "ChargingScheduleAllowedChargingRateUnit",
+              "ChargingScheduleMaxPeriods",
+              "MaxChargingProfilesInstalled"
+            ]
+          },
+          "expect": {},
+          "timeout": 10
         }
       ],
       "steps": [
@@ -2404,16 +2458,30 @@
     },
     {
       "id": "SCP-112",
-      "title": "[Supplement] unit not allowed",
+      "title": "unit not allowed",
       "priority": "P1",
       "core": false,
-      "precondition": "先执行 CAP-01 确认 ChargingScheduleAllowedChargingRateUnit",
+      "precondition": "前置步骤会读取 ChargingScheduleAllowedChargingRateUnit，按返回值核对下发单位",
       "setup": [
         {
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
           "expect": {}
+        },
+        {
+          "title": "读取智能充电能力键（看报文区返回值后判定）",
+          "action": "GetConfiguration",
+          "payload": {
+            "key": [
+              "ChargeProfileMaxStackLevel",
+              "ChargingScheduleAllowedChargingRateUnit",
+              "ChargingScheduleMaxPeriods",
+              "MaxChargingProfilesInstalled"
+            ]
+          },
+          "expect": {},
+          "timeout": 10
         }
       ],
       "steps": [
@@ -2444,7 +2512,7 @@
           "timeout": 10
         }
       ],
-      "expectNote": "按 CAP-01 结果调整单位；不支持时应回 NotSupported（§7.11）",
+      "expectNote": "按 前置能力键 结果调整单位；不支持时应回 NotSupported（§7.11）",
       "basis": "§7.11 + §3.13.5",
       "cleanup": [
         {
@@ -2457,7 +2525,7 @@
     },
     {
       "id": "SCP-114",
-      "title": "[Supplement] validFrom / validTo omitted",
+      "title": "validFrom / validTo omitted",
       "priority": "P2",
       "core": false,
       "precondition": "空环境",
@@ -2512,7 +2580,7 @@
     },
     {
       "id": "SCP-116",
-      "title": "[Supplement] Replacement with future validFrom",
+      "title": "Replacement with future validFrom",
       "priority": "P1",
       "core": false,
       "precondition": "空环境",

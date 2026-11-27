@@ -15,6 +15,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import Body, Depends, HTTPException, Request
+from fastapi.responses import Response
 from packaging.version import Version
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -105,7 +106,8 @@ async def api_change_config(charge_box_id: str, key: str, value: str):
 async def api_get_config(charge_box_id: str, key: str = ""):
     handler = get_connection(charge_box_id)
     if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
-    keys = [k.strip() for k in key.split(",") if k.strip()] if key else None
+    keys = [k.strip() for k in key.split(",") if k.strip()] if key else []
+    keys = keys or None
     try:
         result = await handler.send_get_configuration(keys)
     except Exception as e:
@@ -711,3 +713,44 @@ async def api_test_cleanup(charge_box_id: str, body: dict = Body(...)):
     cp = _require_online_cp(charge_box_id)
     case_id = body.get("caseId", "")
     return await test_runner.run_cleanup(cp, case_id)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/batch-start")
+async def api_test_batch_start(charge_box_id: str, body: dict = Body(...)):
+    """启动批量执行（选中的用例逐条跑 setup → steps → cleanup）"""
+    cp = _require_online_cp(charge_box_id)
+    case_ids = body.get("caseIds") or []
+    return await test_runner.start_batch(cp, case_ids)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/batch-pause")
+async def api_test_batch_pause(charge_box_id: str):
+    """暂停批量执行（当前用例完成后停止）"""
+    return test_runner.pause_batch(charge_box_id)
+
+
+@app.get("/api/charge-points/{charge_box_id}/test/batch-status")
+async def api_test_batch_status(charge_box_id: str):
+    """批量执行进度与各用例判定摘要"""
+    return test_runner.batch_status(charge_box_id)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/batch-clear")
+async def api_test_batch_clear(charge_box_id: str):
+    """清除批量结果"""
+    return test_runner.clear_batch(charge_box_id)
+
+
+@app.get("/api/charge-points/{charge_box_id}/test/export")
+async def api_test_export(charge_box_id: str):
+    """导出执行结果 Excel（每个用例一个 sheet）"""
+    data = test_runner.build_export(charge_box_id)
+    if not data:
+        raise HTTPException(status_code=400, detail="暂无可导出的测试结果")
+    content, filename = data
+    from urllib.parse import quote
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=ocpp_test_results.xlsx; filename*=UTF-8''{quote(filename)}"},
+    )

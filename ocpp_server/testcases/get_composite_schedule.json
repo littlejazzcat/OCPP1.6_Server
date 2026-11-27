@@ -182,7 +182,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 15000
           },
           "timeout": 10
         }
@@ -372,7 +373,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 15000
           },
           "timeout": 10
         }
@@ -698,7 +700,7 @@
     },
     {
       "id": "GCS-13",
-      "title": "[Supplement] connectorId=0 whole-CP consumption",
+      "title": "connectorId=0 whole-CP consumption",
       "priority": "P1",
       "core": false,
       "precondition": "双枪均有曲线",

@@ -271,6 +271,18 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 
 /* ---------- Testing 页 ---------- */
 .test-layout { display: flex; flex: 1; overflow: hidden; }
+.test-toolbar {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  background: #fafafa; border-bottom: 1px solid #eee;
+}
+.test-selected-count { font-size: 12px; color: #888; }
+.test-batch-status { font-size: 12px; color: #1a73e8; margin-right: 10px; }
+.test-badge { font-size: 11px; width: 14px; text-align: center; flex: 0 0 auto; }
+.test-badge.pass { color: #1e8449; }
+.test-badge.fail, .test-badge.error { color: #e74c3c; }
+.test-badge.manual { color: #b9770e; }
+.test-badge.blocked { color: #c0392b; }
+.test-case-check { margin: 0; flex: 0 0 auto; cursor: pointer; }
 .test-tree {
   width: 260px; min-width: 220px; border-right: 1px solid #e0e0e0;
   display: flex; flex-direction: column; background: #fafafa;
@@ -289,8 +301,13 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 .test-module-head:hover { background: #eef4fe; }
 .test-module-caret { width: 12px; font-size: 10px; color: #999; }
 .test-module-count { margin-left: auto; font-weight: normal; color: #bbb; font-size: 11px; }
+.test-group-head {
+  padding: 4px 12px 4px 28px; font-size: 11px; font-weight: 600;
+  color: #888; background: #f3f5f7; border-top: 1px dashed #e5e5e5;
+  margin-top: 2px; user-select: none;
+}
 .test-case-row {
-  display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 28px;
+  display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 16px;
   font-size: 12px; cursor: pointer; border-left: 3px solid transparent;
 }
 .test-case-row:hover { background: #eef4fe; }
@@ -326,6 +343,16 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 .test-step-st.fail { color: #e74c3c; }
 .test-step-st.running { color: #1a73e8; }
 .test-step-st.pending { color: #bbb; }
+.test-step-st.record { color: #999; }
+.test-step-result.na { color: #999; }
+.test-assert { font-size: 11px; margin-top: 2px; }
+.test-assert.ok { color: #1e8449; }
+.test-assert.fail { color: #e74c3c; }
+.test-assert.na { color: #b9770e; }
+.test-judge { font-size: 11px; padding: 1px 8px; border-radius: 10px; margin-left: 6px; }
+.test-judge.ok { background: #e8f7ee; color: #1e8449; }
+.test-judge.fail { background: #fdecea; color: #c0392b; }
+.test-judge.pending { background: #f0f0f0; color: #888; }
 .test-step-detail { color: #e74c3c; font-size: 11px; display: block; }
 .test-step-result { font-size: 11px; }
 .test-step-result.ok { color: #27ae60; }

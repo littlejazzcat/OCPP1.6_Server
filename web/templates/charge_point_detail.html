@@ -125,6 +125,15 @@
 
     <!-- Testing 标签页 -->
     <div class="tab-content" id="tab-testing">
+      <div class="test-toolbar">
+        <button class="btn btn-sm btn-primary" id="btn-test-start" onclick="startBatch()" title="自动执行所有勾选的测试项">▶ 开始测试</button>
+        <button class="btn btn-sm" id="btn-test-pause" onclick="pauseBatch()" title="当前用例完成后暂停">⏸ 暂停</button>
+        <button class="btn btn-sm" id="btn-test-export" onclick="exportResults()" title="导出已执行用例的结果为 Excel">📤 导出测试结果</button>
+        <button class="btn btn-sm btn-danger" id="btn-test-clear" onclick="clearResults()" title="清除当前执行结果">🗑 清除测试结果</button>
+        <span style="flex:1;"></span>
+        <span id="test-batch-status" class="test-batch-status"></span>
+        <span id="test-selected-count" class="test-selected-count"></span>
+      </div>
       <div class="test-layout">
         <div class="test-tree">
           <div class="test-tree-head">
@@ -1288,7 +1297,8 @@ let currentCase = null;
 let previousCaseId = null;
 let testLogEntries = [];
 let testPollTimer = null;
-const testRecords = {};   // caseId -> {actual, conclusion}（内存级）
+const testRecords = {};    // caseId -> {actual, conclusion}（内存级）
+const stepResults = {};    // caseId -> {stepIndex: true/false/null}
 
 function escHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1306,27 +1316,46 @@ async function loadTestCases() {
 
 function renderTestTree() {
   const el = document.getElementById('test-tree-list');
-  const total = testModules.reduce((s, m) => s + m.cases.length, 0);
+  let total = 0;
+  const html = testModules.map((mod, mi) => {
+    const modCount = mod.groups.reduce((s, g) => s + g.cases.length, 0);
+    total += modCount;
+    const inner = mod.groups.map((g) => {
+      const head = g.group ? `<div class="test-group-head">${escHtml(g.group)}</div>` : '';
+      return head + g.cases.map(c => `
+        <div class="test-case-row" id="tc-${c.id}">
+          <input type="checkbox" class="test-case-check" id="chk-${c.id}" checked
+                 onclick="event.stopPropagation()" onchange="updateTestSelectedCount()">
+          <span class="test-case-id" onclick="selectTestCase('${c.id}')" style="cursor:pointer;">${c.id}</span>
+          <span class="test-case-title" title="${escHtml(c.title)}" onclick="selectTestCase('${c.id}')">${escHtml(c.title)}</span>
+          ${c.core ? '<span class="test-core">★</span>' : ''}
+          <span class="test-prio ${c.priority}">${c.priority}</span>
+          <span class="test-badge" id="badge-${c.id}"></span>
+        </div>`).join('');
+    }).join('');
+    return `
+      <div class="test-module">
+        <div class="test-module-head" onclick="toggleTestModule(${mi})">
+          <span class="test-module-caret" id="test-caret-${mi}">▸</span>
+          <span class="test-module-name">${escHtml(mod.module)}</span>
+          <span class="test-module-count">${modCount}</span>
+        </div>
+        <div class="test-case-list" id="test-mod-${mi}" style="display:none;">${inner}</div>
+      </div>`;
+  }).join('');
+  el.innerHTML = html;
   document.getElementById('test-case-count').textContent = total + ' 条';
-  el.innerHTML = testModules.map((mod, mi) => `
-    <div class="test-module">
-      <div class="test-module-head" onclick="toggleTestModule(${mi})">
-        <span class="test-module-caret" id="test-caret-${mi}">▸</span>
-        <span class="test-module-name">${escHtml(mod.module)}</span>
-        <span class="test-module-count">${mod.cases.length}</span>
-      </div>
-      <div class="test-case-list" id="test-mod-${mi}" style="display:none;">
-        ${mod.cases.map(c => `
-          <div class="test-case-row" id="tc-${c.id}" onclick="selectTestCase('${c.id}')">
-            <span class="test-case-id">${c.id}</span>
-            <span class="test-case-title" title="${escHtml(c.title)}">${escHtml(c.title)}</span>
-            ${c.core ? '<span class="test-core">★</span>' : ''}
-            <span class="test-prio ${c.priority}">${c.priority}</span>
-          </div>`).join('')}
-      </div>
-    </div>`).join('');
+  updateTestSelectedCount();
   // 默认展开第一个模块
   if (testModules.length) toggleTestModule(0, true);
+}
+
+function updateTestSelectedCount() {
+  const el = document.getElementById('test-selected-count');
+  if (!el) return;
+  const boxes = document.querySelectorAll('.test-case-check');
+  const checked = [...boxes].filter(b => b.checked).length;
+  el.textContent = boxes.length ? `已选 ${checked}/${boxes.length}` : '';
 }
 
 function toggleTestModule(mi, forceOpen) {
@@ -1361,6 +1390,7 @@ async function selectTestCase(id) {
     return;
   }
   renderTestPanel();
+  stepResults[id] = {};   // 切换用例时清空旧的步骤判定
   document.getElementById('test-log-uid').style.display = '';
   document.getElementById('test-log-uid').textContent = id;
   testLogEntries = [];
@@ -1418,15 +1448,17 @@ function renderTestPanel() {
       <textarea id="test-actual" placeholder="实测结果…" oninput="saveTestRecord()">${escHtml(rec.actual)}</textarea>
       <div class="test-record-row">
         <span>结论：</span>
-        <select id="test-conclusion" onchange="saveTestRecord()">
+        <select id="test-conclusion" onchange="this.dataset.manual='1'; saveTestRecord()">
           <option value="">未判定</option>
           <option value="pass">通过</option>
           <option value="fail">不通过</option>
           <option value="skip">阻塞/不适用</option>
         </select>
+        <span id="auto-judge" class="test-judge pending">自动判定：待定</span>
       </div>
     </div>`;
   document.getElementById('test-conclusion').value = rec.conclusion || '';
+  refreshAutoJudge();
 }
 
 function saveTestRecord() {
@@ -1454,7 +1486,7 @@ async function runTestSetup() {
     const results = data.results || [];
     (c.setup || []).forEach((_, i) => {
       const r = results.find(x => x.index === i);
-      if (r) setSetupState(i, r.ok ? 'ok' : 'fail', r.detail || r.error || '');
+      if (r) setSetupState(i, r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'record', r.detail || r.error || '');
       else setSetupState(i, 'pending', ''); // 前置被中止
     });
     if (!data.ok) {
@@ -1473,7 +1505,7 @@ function setSetupState(i, state, detail) {
   const st = document.getElementById('setup-st-' + i);
   if (!st) return;
   st.className = 'test-step-st ' + state;
-  st.textContent = {ok: '✓', fail: '✗', running: '…', pending: '•'}[state] || '•';
+  st.textContent = {ok: '✓', fail: '✗', running: '…', pending: '•', record: '•'}[state] || '•';
   st.title = detail || '';
   if (detail) {
     let d = st.parentElement.querySelector('.test-step-detail');
@@ -1493,11 +1525,67 @@ async function runTestStep(i) {
     });
     const r = await res.json();
     if (!el) return;
-    if (r.error) { el.className = 'test-step-result fail'; el.textContent = '✗ ' + r.error; return; }
-    el.className = 'test-step-result ' + (r.ok ? 'ok' : 'fail');
-    el.textContent = (r.ok ? '✓ ' : '✗ ') + (r.detail || '') + (r.elapsedMs != null ? ` (${r.elapsedMs}ms)` : '');
+    if (r.error) {
+      el.className = 'test-step-result fail';
+      el.textContent = '✗ ' + r.error;
+      recordStepResult(i, false);
+      return;
+    }
+    const mark = r.ok === true ? '✓ ' : r.ok === false ? '✗ ' : '• ';
+    const speed = r.elapsedMs != null ? ` (${r.elapsedMs}ms)` : '';
+    let html = escHtml(mark + (r.detail || '') + speed);
+    (r.assertions || []).forEach(a => {
+      const cls = a.ok === true ? 'ok' : a.ok === false ? 'fail' : 'na';
+      const am = a.ok === true ? '✓ ' : a.ok === false ? '✗ ' : '• ';
+      html += `<div class="test-assert ${cls}">${escHtml(am + a.detail)}</div>`;
+    });
+    el.className = 'test-step-result ' + (r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'na');
+    el.innerHTML = html;
+    recordStepResult(i, r.ok);
   } catch (e) {
     if (el) { el.className = 'test-step-result fail'; el.textContent = '✗ 请求失败'; }
+    recordStepResult(i, false);
+  }
+}
+
+function recordStepResult(i, ok) {
+  if (!currentCase) return;
+  const m = stepResults[currentCase.id] || (stepResults[currentCase.id] = {});
+  m[i] = ok;
+  refreshAutoJudge();
+}
+
+function refreshAutoJudge() {
+  if (!currentCase) return;
+  const c = currentCase;
+  const res = stepResults[c.id] || {};
+  const total = (c.steps || []).length;
+  const vals = Object.values(res);
+  const done = Object.keys(res).length;
+  const anyFail = vals.some(v => v === false);
+  const anyPass = vals.some(v => v === true);
+
+  let state = 'pending', label = '自动判定：待定';
+  if (anyFail) {
+    state = 'fail';
+    label = '自动判定：不通过';
+  } else if (done >= total && total > 0 && anyPass) {
+    state = 'pass';
+    label = '自动判定：通过';
+  } else if (done > 0) {
+    label = `自动判定：待定（已执行 ${done}/${total} 步）`;
+  }
+
+  const pill = document.getElementById('auto-judge');
+  if (pill) { pill.className = 'test-judge ' + state; pill.textContent = label; }
+
+  // 用户未手动改过结论时，按自动判定预填
+  const sel = document.getElementById('test-conclusion');
+  if (sel && !sel.dataset.manual) {
+    if (state === 'pass') sel.value = 'pass';
+    else if (state === 'fail') sel.value = 'fail';
+    const rec = testRecords[c.id] || (testRecords[c.id] = {actual: '', conclusion: ''});
+    rec.conclusion = sel.value;
   }
 }
 
@@ -1567,9 +1655,90 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     if (btn.dataset.tab === 'testing' && !testCasesLoaded) {
       testCasesLoaded = true;
       loadTestCases();
+      pollBatch();   // 拉取一次批量状态（若在跑则不间断轮询）
     }
   });
 });
+
+// ========== 批量执行 ==========
+let batchTimer = null;
+
+async function startBatch() {
+  const ids = [...document.querySelectorAll('.test-case-check:checked')].map(b => b.id.replace('chk-', ''));
+  if (!ids.length) { alert('请先勾选要执行的用例'); return; }
+  try {
+    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/batch-start`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({caseIds: ids})
+    });
+    const d = await res.json();
+    if (!d.ok) { alert(d.error || '启动失败'); return; }
+    document.querySelectorAll('.test-badge').forEach(b => { b.textContent = ''; b.className = 'test-badge'; });
+    pollBatch();
+  } catch (e) {
+    alert('启动失败: ' + e);
+  }
+}
+
+async function pauseBatch() {
+  try {
+    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/batch-pause`, {method: 'POST'});
+    const d = await res.json();
+    if (!d.ok) alert(d.error || '暂停失败');
+    else pollBatch();
+  } catch (e) { alert('暂停失败: ' + e); }
+}
+
+function exportResults() {
+  window.open(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/export`, '_blank');
+}
+
+async function clearResults() {
+  try {
+    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/batch-clear`, {method: 'POST'});
+    const d = await res.json();
+    if (!d.ok) { alert(d.error || '清除失败'); return; }
+    document.querySelectorAll('.test-badge').forEach(b => { b.textContent = ''; b.className = 'test-badge'; });
+    const st = document.getElementById('test-batch-status');
+    if (st) st.textContent = '';
+    Object.keys(stepResults).forEach(k => delete stepResults[k]);
+    if (currentCase) refreshAutoJudge();
+  } catch (e) { alert('清除失败: ' + e); }
+}
+
+function pollBatch() {
+  if (batchTimer) { clearInterval(batchTimer); batchTimer = null; }
+  const tick = async () => {
+    try {
+      const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/batch-status`);
+      const d = await res.json();
+      renderBatchStatus(d);
+      if (!d.running) { clearInterval(batchTimer); batchTimer = null; }
+    } catch (e) {
+      clearInterval(batchTimer); batchTimer = null;
+    }
+  };
+  tick();
+  batchTimer = setInterval(tick, 1500);
+}
+
+function renderBatchStatus(d) {
+  const st = document.getElementById('test-batch-status');
+  if (st) {
+    if (d.running) st.textContent = `运行中 ${d.done}/${d.total}（${d.current}）`;
+    else if (d.total) st.textContent = `已完成 ${d.done}/${d.total}`;
+    else st.textContent = '';
+  }
+  const map = {pass: '✓', fail: '✗', manual: '?', blocked: '✘', error: '!'};
+  Object.entries(d.results || {}).forEach(([cid, r]) => {
+    const b = document.getElementById('badge-' + cid);
+    if (b) {
+      b.textContent = map[r.status] || '';
+      b.className = 'test-badge ' + r.status;
+      b.title = '结论: ' + r.status + (r.failed ? `（${r.failed} 步未通过）` : '');
+    }
+  });
+}
 
 window.addEventListener('beforeunload', () => {
   if (testPollTimer) clearInterval(testPollTimer);

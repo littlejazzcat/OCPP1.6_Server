@@ -318,11 +318,13 @@ def build_payload(action: str, params: dict) -> dict:
     cfg = _configs.get(action, {})
     payload: dict[str, Any] = {}
     for field, fcfg in cfg.items():
+        # 运行时显式传入的参数优先：即使字段被配置为 absent 也发出去（如 GetConfiguration.key）
+        if field in params and params[field] is not None:
+            payload[field] = _convert(action, field, params[field])
+            continue
         if not fcfg.get("present", True):
             continue
-        if field in params and params[field] is not None:
-            value = params[field]
-        elif fcfg.get("value_present", True):
+        if fcfg.get("value_present", True):
             value = fcfg.get("value")
         else:
             payload[field] = None

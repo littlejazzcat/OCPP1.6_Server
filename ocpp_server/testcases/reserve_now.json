@@ -32,10 +32,18 @@
           "expect": {
             "status": "Accepted"
           },
-          "timeout": 10
+          "timeout": 10,
+          "expectFind": {
+            "window": 15,
+            "action": "StatusNotification",
+            "match": {
+              "status": "Reserved",
+              "connector_id": 1
+            }
+          }
         }
       ],
-      "expectNote": "随后应收到 StatusNotification(Reserved)；HMI 显示预约；取消后回 Available",
+      "expectNote": "预约成功后 15 秒内应收到 StatusNotification(Reserved)；HMI 显示与取消后回 Available 需人工确认",
       "basis": "§5.13",
       "cleanup": [
         {
@@ -546,6 +554,17 @@
       "precondition": "A 枪预约 TAG0001；本地鉴权卡可用",
       "setup": [
         {
+          "title": "读取 AuthorizeRemoteTxRequests（看报文区返回值）",
+          "action": "GetConfiguration",
+          "payload": {
+            "key": [
+              "AuthorizeRemoteTxRequests"
+            ]
+          },
+          "expect": {},
+          "timeout": 10
+        },
+        {
           "title": "取消并重约 1018",
           "action": "CancelReservation",
           "payload": {
@@ -574,7 +593,15 @@
             "connectorId": 1
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectFind": {
+            "window": 20,
+            "action": "StartTransaction",
+            "match": {
+              "id_tag": "TAG0001",
+              "reservation_id": 1018
+            }
+          }
         },
         {
           "title": "重新预约后用 TAG9999 启动（应拒绝）",
@@ -602,7 +629,7 @@
     },
     {
       "id": "RSV-101",
-      "title": "[Supplement] parentIdTag group card allowed",
+      "title": "parentIdTag group card allowed",
       "priority": "P1",
       "core": false,
       "precondition": "A 枪预约 TAG0001/parent=GROUP01；本地列表含同组卡",
@@ -655,7 +682,7 @@
     },
     {
       "id": "RSV-102",
-      "title": "[Supplement] Long expiryDate (30 days)",
+      "title": "Long expiryDate (30 days)",
       "priority": "P2",
       "core": false,
       "precondition": "A 枪空闲",
@@ -689,11 +716,23 @@
     },
     {
       "id": "RSV-104",
-      "title": "[Supplement] connectorId=0 reservation",
+      "title": "connectorId=0 reservation",
       "priority": "P1",
       "core": false,
-      "precondition": "先执行 CAP-02 确认 ReserveConnectorZeroSupported",
-      "setup": [],
+      "precondition": "前置步骤会读取 ReserveConnectorZeroSupported，据其取值判定 Accepted / Rejected",
+      "setup": [
+        {
+          "title": "读取 ReserveConnectorZeroSupported（看报文区返回值）",
+          "action": "GetConfiguration",
+          "payload": {
+            "key": [
+              "ReserveConnectorZeroSupported"
+            ]
+          },
+          "expect": {},
+          "timeout": 10
+        }
+      ],
       "steps": [
         {
           "title": "connectorId=0 预约",
@@ -723,7 +762,7 @@
     },
     {
       "id": "RSV-106",
-      "title": "[Supplement] StartTransaction carries reservationId",
+      "title": "StartTransaction carries reservationId",
       "priority": "P1",
       "core": false,
       "precondition": "A 枪预约 TAG0001",
@@ -775,7 +814,7 @@
     },
     {
       "id": "RSV-107",
-      "title": "[Supplement] Unknown parentIdTag via Authorize",
+      "title": "Unknown parentIdTag via Authorize",
       "priority": "P1",
       "core": false,
       "precondition": "预约带 parentIdTag，且该 idTag 不在本地授权列表/缓存",

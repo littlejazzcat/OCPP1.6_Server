@@ -1,6 +1,6 @@
 {
-  "module": "Schedules",
-  "order": 3,
+  "module": "SetChargingProfile",
+  "order": 12,
   "cases": [
     {
       "id": "EFF-01",
@@ -610,7 +610,7 @@
     },
     {
       "id": "EFF-11",
-      "title": "[Supplement] period beyond duration",
+      "title": "period beyond duration",
       "priority": "P0",
       "core": true,
       "precondition": "空环境",
@@ -684,7 +684,7 @@
     },
     {
       "id": "EFF-12",
-      "title": "[Supplement] duration longer than last period",
+      "title": "duration longer than last period",
       "priority": "P0",
       "core": true,
       "precondition": "空环境",
@@ -758,7 +758,7 @@
     },
     {
       "id": "EFF-13",
-      "title": "[Supplement] Daily duration shorter than 24h",
+      "title": "Daily duration shorter than 24h",
       "priority": "P1",
       "core": false,
       "precondition": "空环境",
@@ -829,7 +829,7 @@
     },
     {
       "id": "EFF-14",
-      "title": "[Supplement] Top stack without duration",
+      "title": "Top stack without duration",
       "priority": "P1",
       "core": false,
       "precondition": "空环境",
@@ -910,7 +910,7 @@
     },
     {
       "id": "EFF-16",
-      "title": "[Supplement] TxProfile while offline",
+      "title": "TxProfile while offline",
       "priority": "P1",
       "core": false,
       "precondition": "A 枪充电中",
@@ -964,5 +964,6 @@
         }
       ]
     }
-  ]
+  ],
+  "group": "Schedules"
 }
