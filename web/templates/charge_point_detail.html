@@ -314,6 +314,9 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    // Testing 页隐藏右侧命令栏（页面较宽，避免拥挤）
+    const sidebar = document.querySelector('.cmd-sidebar');
+    if (sidebar) sidebar.style.display = btn.dataset.tab === 'testing' ? 'none' : '';
   });
 });
 

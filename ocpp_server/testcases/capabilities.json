@@ -1,10 +1,10 @@
 {
-  "module": "能力键",
+  "module": "Capabilities",
   "order": 1,
   "cases": [
     {
       "id": "CAP-01",
-      "title": "读取智能充电能力键",
+      "title": "Read smart charging capability keys",
       "priority": "P1",
       "core": false,
       "precondition": "桩在线",
@@ -31,7 +31,7 @@
     },
     {
       "id": "CAP-02",
-      "title": "读取预约与相数能力键",
+      "title": "Read reservation & phase capability keys",
       "priority": "P1",
       "core": false,
       "precondition": "桩在线",
