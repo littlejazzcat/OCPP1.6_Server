@@ -125,7 +125,33 @@
 
     <!-- Testing 标签页 -->
     <div class="tab-content" id="tab-testing">
-      <p class="empty" style="padding:40px;">🧪 测试工具面板（待扩展）</p>
+      <div class="test-layout">
+        <div class="test-tree">
+          <div class="test-tree-head">
+            <span>用例列表</span>
+            <span id="test-case-count" class="test-count"></span>
+          </div>
+          <div id="test-tree-list" class="test-tree-list">
+            <p class="empty" style="padding:12px;">加载中...</p>
+          </div>
+        </div>
+        <div class="test-right">
+          <div class="test-panel" id="test-panel">
+            <div class="test-placeholder">← 选择左侧测试项开始</div>
+          </div>
+          <div class="test-log-wrap">
+            <div class="test-log-head">
+              <span>交互报文</span>
+              <span id="test-log-uid" class="test-uid-badge" style="display:none;"></span>
+              <span style="flex:1;"></span>
+              <button class="btn btn-sm" onclick="clearTestLog()">清空</button>
+            </div>
+            <div id="test-log" class="test-log">
+              <div class="test-log-empty">选中用例后显示对应报文（uid = 用例编号）</div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Messages 标签页：下行报文构成编辑 -->
@@ -311,6 +337,7 @@ msgEvt.addEventListener("ocpp_messages", (e) => {
   // 过滤：只显示当前充电桩的报文
   const filtered = msgs.filter(m => m.charge_box_id === CP_ID);
   filtered.forEach(m => allMessages.push(m));
+  if (typeof onTestMessage === "function") filtered.forEach(onTestMessage);
   if (filtered.length > 0) {
     if (!paused && autoScroll) { currentOffset = 0; renderPage(); }
     else if (!paused) { updatePager(); }
@@ -1248,6 +1275,304 @@ cpStatusEvt.addEventListener("status_update", (e) => {
 window.addEventListener('beforeunload', () => {
   msgEvt.close();
   cpStatusEvt.close();
+});
+</script>
+
+<script>
+// ========== Testing 页：结构化测试用例执行 ==========
+let testModules = [];
+let currentCase = null;
+let previousCaseId = null;
+let testLogEntries = [];
+let testPollTimer = null;
+const testRecords = {};   // caseId -> {actual, conclusion}（内存级）
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadTestCases() {
+  try {
+    const res = await fetch('/api/testcases');
+    testModules = await res.json();
+    renderTestTree();
+  } catch (e) {
+    document.getElementById('test-tree-list').innerHTML = '<p class="empty" style="padding:12px;">用例加载失败</p>';
+  }
+}
+
+function renderTestTree() {
+  const el = document.getElementById('test-tree-list');
+  const total = testModules.reduce((s, m) => s + m.cases.length, 0);
+  document.getElementById('test-case-count').textContent = total + ' 条';
+  el.innerHTML = testModules.map((mod, mi) => `
+    <div class="test-module">
+      <div class="test-module-head" onclick="toggleTestModule(${mi})">
+        <span class="test-module-caret" id="test-caret-${mi}">▸</span>
+        <span class="test-module-name">${escHtml(mod.module)}</span>
+        <span class="test-module-count">${mod.cases.length}</span>
+      </div>
+      <div class="test-case-list" id="test-mod-${mi}" style="display:none;">
+        ${mod.cases.map(c => `
+          <div class="test-case-row" id="tc-${c.id}" onclick="selectTestCase('${c.id}')">
+            <span class="test-case-id">${c.id}</span>
+            <span class="test-case-title" title="${escHtml(c.title)}">${escHtml(c.title)}</span>
+            ${c.core ? '<span class="test-core">★</span>' : ''}
+            <span class="test-prio ${c.priority}">${c.priority}</span>
+          </div>`).join('')}
+      </div>
+    </div>`).join('');
+  // 默认展开第一个模块
+  if (testModules.length) toggleTestModule(0, true);
+}
+
+function toggleTestModule(mi, forceOpen) {
+  const list = document.getElementById('test-mod-' + mi);
+  const caret = document.getElementById('test-caret-' + mi);
+  if (!list) return;
+  const open = forceOpen === true ? true : list.style.display === 'none';
+  list.style.display = open ? '' : 'none';
+  caret.textContent = open ? '▾' : '▸';
+}
+
+async function selectTestCase(id) {
+  // 切换用例时自动跑上一条的清理，保持现场干净
+  if (previousCaseId && previousCaseId !== id) {
+    fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/cleanup`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({caseId: previousCaseId})
+    }).catch(() => {});
+  }
+  previousCaseId = id;
+
+  document.querySelectorAll('.test-case-row.active').forEach(e => e.classList.remove('active'));
+  const row = document.getElementById('tc-' + id);
+  if (row) row.classList.add('active');
+
+  try {
+    const res = await fetch('/api/testcases/' + encodeURIComponent(id));
+    if (!res.ok) throw new Error('用例不存在');
+    currentCase = await res.json();
+  } catch (e) {
+    document.getElementById('test-panel').innerHTML = `<div class="test-placeholder">加载失败：${escHtml(String(e))}</div>`;
+    return;
+  }
+  renderTestPanel();
+  document.getElementById('test-log-uid').style.display = '';
+  document.getElementById('test-log-uid').textContent = id;
+  testLogEntries = [];
+  document.getElementById('test-log').innerHTML = '<div class="test-log-empty">等待报文…</div>';
+  await refreshTestLog();
+  // 轮询兜底：SSE 队列是多客户端共用的，单靠 SSE 可能漏报文
+  if (testPollTimer) clearInterval(testPollTimer);
+  testPollTimer = setInterval(refreshTestLog, 1500);
+  await runTestSetup();
+}
+
+function renderTestPanel() {
+  const c = currentCase;
+  const rec = testRecords[c.id] || (testRecords[c.id] = {actual: '', conclusion: ''});
+  const setupRows = (c.setup || []).map((s, i) => `
+    <div class="test-step-row" id="setup-step-${i}">
+      <span class="test-step-st pending" id="setup-st-${i}">•</span>
+      <span class="test-step-body">
+        <span class="test-step-title">${escHtml(s.title || s.action)}</span>
+        <span class="test-step-meta">${escHtml(s.action)}${s.expect ? ' → ' + escHtml(Object.entries(s.expect).map(([k,v]) => k + '=' + v).join(', ')) : ''}</span>
+      </span>
+    </div>`).join('') || '<div class="test-step-none">无前置步骤</div>';
+
+  const stepRows = (c.steps || []).map((s, i) => `
+    <div class="test-step-row">
+      <button class="btn btn-sm test-run-btn" onclick="runTestStep(${i})">▶ 执行</button>
+      <span class="test-step-body">
+        <span class="test-step-title">${escHtml(s.title || s.action)}</span>
+        <span class="test-step-meta">${escHtml(s.action)}${s.expectCallError ? ' → 预期 CALLERROR' : s.expect ? ' → ' + escHtml(Object.entries(s.expect).map(([k,v]) => k + '=' + v).join(', ')) : ' → 记录应答'}</span>
+        <span class="test-step-result" id="step-result-${i}"></span>
+      </span>
+    </div>`).join('') || '<div class="test-step-none">无步骤</div>';
+
+  document.getElementById('test-panel').innerHTML = `
+    <div class="test-case-head">
+      <span class="test-case-id">${escHtml(c.id)}</span>
+      <strong>${escHtml(c.title || '')}</strong>
+      ${c.core ? '<span class="test-core">★</span>' : ''}
+      <span class="test-prio ${c.priority}">${escHtml(c.priority || '')}</span>
+      <span style="flex:1;"></span>
+      <button class="btn btn-sm" onclick="runTestCleanup()" title="执行清理步骤，恢复现场">🧹 恢复现场</button>
+    </div>
+    ${c.precondition ? `<div class="test-pre">前置条件：${escHtml(c.precondition)}</div>` : ''}
+    <div class="test-section">
+      <div class="test-section-title">前置步骤（自动执行）</div>
+      ${setupRows}
+    </div>
+    <div class="test-section">
+      <div class="test-section-title">测试步骤</div>
+      ${stepRows}
+    </div>
+    ${c.expectNote ? `<div class="test-note">预期：${escHtml(c.expectNote)}</div>` : ''}
+    ${c.basis ? `<div class="test-basis">依据：${escHtml(c.basis)}</div>` : ''}
+    <div class="test-record">
+      <textarea id="test-actual" placeholder="实测结果…" oninput="saveTestRecord()">${escHtml(rec.actual)}</textarea>
+      <div class="test-record-row">
+        <span>结论：</span>
+        <select id="test-conclusion" onchange="saveTestRecord()">
+          <option value="">未判定</option>
+          <option value="pass">通过</option>
+          <option value="fail">不通过</option>
+          <option value="skip">阻塞/不适用</option>
+        </select>
+      </div>
+    </div>`;
+  document.getElementById('test-conclusion').value = rec.conclusion || '';
+}
+
+function saveTestRecord() {
+  if (!currentCase) return;
+  const rec = testRecords[currentCase.id] || (testRecords[currentCase.id] = {actual: '', conclusion: ''});
+  rec.actual = document.getElementById('test-actual').value;
+  rec.conclusion = document.getElementById('test-conclusion').value;
+}
+
+async function runTestSetup() {
+  if (!currentCase) return;
+  const c = currentCase;
+  (c.setup || []).forEach((_, i) => setSetupState(i, 'running', ''));
+  if (!(c.setup || []).length) return;
+  try {
+    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/setup`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({caseId: c.id})
+    });
+    const data = await res.json();
+    if (data.error) {
+      (c.setup || []).forEach((_, i) => setSetupState(i, 'fail', data.error));
+      return;
+    }
+    const results = data.results || [];
+    (c.setup || []).forEach((_, i) => {
+      const r = results.find(x => x.index === i);
+      if (r) setSetupState(i, r.ok ? 'ok' : 'fail', r.detail || r.error || '');
+      else setSetupState(i, 'pending', ''); // 前置被中止
+    });
+    if (!data.ok) {
+      const panel = document.getElementById('test-panel');
+      const warn = document.createElement('div');
+      warn.className = 'test-warn';
+      warn.textContent = '⚠ 前置失败，正式步骤请按需谨慎执行';
+      panel.insertBefore(warn, panel.querySelector('.test-section'));
+    }
+  } catch (e) {
+    (c.setup || []).forEach((_, i) => setSetupState(i, 'fail', '请求失败'));
+  }
+}
+
+function setSetupState(i, state, detail) {
+  const st = document.getElementById('setup-st-' + i);
+  if (!st) return;
+  st.className = 'test-step-st ' + state;
+  st.textContent = {ok: '✓', fail: '✗', running: '…', pending: '•'}[state] || '•';
+  st.title = detail || '';
+  if (detail) {
+    let d = st.parentElement.querySelector('.test-step-detail');
+    if (!d) { d = document.createElement('span'); d.className = 'test-step-detail'; st.parentElement.appendChild(d); }
+    d.textContent = detail;
+  }
+}
+
+async function runTestStep(i) {
+  if (!currentCase) return;
+  const el = document.getElementById('step-result-' + i);
+  if (el) { el.className = 'test-step-result running'; el.textContent = '执行中…'; }
+  try {
+    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/step`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({caseId: currentCase.id, index: i})
+    });
+    const r = await res.json();
+    if (!el) return;
+    if (r.error) { el.className = 'test-step-result fail'; el.textContent = '✗ ' + r.error; return; }
+    el.className = 'test-step-result ' + (r.ok ? 'ok' : 'fail');
+    el.textContent = (r.ok ? '✓ ' : '✗ ') + (r.detail || '') + (r.elapsedMs != null ? ` (${r.elapsedMs}ms)` : '');
+  } catch (e) {
+    if (el) { el.className = 'test-step-result fail'; el.textContent = '✗ 请求失败'; }
+  }
+}
+
+async function runTestCleanup() {
+  if (!currentCase) return;
+  const caseId = currentCase.id;
+  const label = '🧹 清理中…';
+  try {
+    await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/cleanup`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({caseId})
+    });
+  } catch (e) { /* 静默 */ }
+}
+
+// ---- 报文区（历史接口轮询为主，SSE 作补充）----
+async function refreshTestLog() {
+  if (!currentCase) return;
+  const caseId = currentCase.id;
+  try {
+    const res = await fetch('/api/messages?offset=0&limit=500');
+    const data = await res.json();
+    const rows = (data.messages || []).filter(m => m.uid === caseId && m.charge_box_id === CP_ID);
+    rows.forEach(m => appendTestLog(m));
+    renderTestLog();
+  } catch (e) { /* 静默 */ }
+}
+
+function onTestMessage(m) {
+  if (!currentCase || m.uid !== currentCase.id) return;
+  appendTestLog(m);
+  renderTestLog();
+}
+
+function appendTestLog(m) {
+  if (testLogEntries.some(x => x.seq === m.seq)) return;
+  testLogEntries.push(m);
+  testLogEntries.sort((a, b) => a.seq - b.seq);
+  if (testLogEntries.length > 200) testLogEntries = testLogEntries.slice(-200);
+}
+
+function renderTestLog() {
+  const el = document.getElementById('test-log');
+  if (!el) return;
+  if (!testLogEntries.length) {
+    el.innerHTML = '<div class="test-log-empty">等待报文…</div>';
+    return;
+  }
+  el.innerHTML = testLogEntries.map(m => {
+    const dir = m.direction === 'IN' ? '◀' : '▶';
+    const colorClass = m.direction === 'IN' ? 'test-log-in' : 'test-log-out';
+    const payload = typeof m.payload === 'object' ? JSON.stringify(m.payload) : String(m.payload || '');
+    return `<div class="test-log-line ${colorClass}"><span class="log-ts">${m.timestamp}</span> <strong>${dir}</strong> ${escHtml(m.action)} <span class="test-log-payload">${escHtml(payload)}</span></div>`;
+  }).join('');
+  el.scrollTop = el.scrollHeight;
+}
+
+function clearTestLog() {
+  testLogEntries = [];
+  document.getElementById('test-log').innerHTML = '<div class="test-log-empty">已清空</div>';
+}
+
+// 进入 Testing 标签时加载用例列表（懒加载一次）
+let testCasesLoaded = false;
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.tab === 'testing' && !testCasesLoaded) {
+      testCasesLoaded = true;
+      loadTestCases();
+    }
+  });
+});
+
+window.addEventListener('beforeunload', () => {
+  if (testPollTimer) clearInterval(testPollTimer);
+});
+window.addEventListener('beforeunload', () => {
+  if (testPollTimer) clearInterval(testPollTimer);
 });
 </script>
 {% endblock %}

@@ -1,0 +1,212 @@
+{
+  "module": "有效期与时段",
+  "order": 3,
+  "cases": [
+    {
+      "id": "EFF-01",
+      "title": "validFrom 在未来",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "validFrom=<NOW+10m> 下发 10000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 201, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW+10m>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10},
+        {"title": "立即查（不应体现限制）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "到 validFrom 后重复步骤 2，应体现 10000",
+      "basis": "§7.8",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-02",
+      "title": "duration 已结束",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "startSchedule=<NOW-2h> duration=3600", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 202, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-2h>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}}, "expect": {}, "timeout": 10},
+        {"title": "查组合曲线（不应体现限制）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "曲线已过期，应视为无限制",
+      "basis": "§7.13",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-03",
+      "title": "Absolute 段切换",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "段 [0:10000] [60:20000]，起点 <NOW-30s>", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 203, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-30s>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}, {"startPeriod": 60, "limit": 20000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10},
+        {"title": "查组合曲线（约 30s 后应变 20000）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "观察约 30 秒后切到 20000",
+      "basis": "§7.9 Absolute",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-04",
+      "title": "Daily 循环按时段取值",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "Daily 两段（0-12h 12000 / 12-24h 24000）", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 204, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Recurring", "recurrencyKind": "Daily", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-35h>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 12000}, {"startPeriod": 43200, "limit": 24000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10},
+        {"title": "查组合曲线", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "按当日时段取值；可跨时段点前后各查一次",
+      "basis": "§7.9 Recurring",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-05",
+      "title": "Weekly 循环跨两周取值",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "Weekly 三段，起点 <NOW-15d>", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 205, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Recurring", "recurrencyKind": "Weekly", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 604800, "startSchedule": "<NOW-15d>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 60000}, {"startPeriod": 28800, "limit": 120000}, {"startPeriod": 72000, "limit": 80000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10},
+        {"title": "查组合曲线", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "第二周同一时段应重复",
+      "basis": "§7.9",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-06",
+      "title": "Weekly 首段之前（周一早 0 点前）",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "首段从周内 08:00 起（28800s）", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 206, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Recurring", "recurrencyKind": "Weekly", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 604800, "startSchedule": "<NOW-2d>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 28800, "limit": 11111}, {"startPeriod": 57600, "limit": 22222}]}}}, "expect": {}, "timeout": 10}
+      ],
+      "expectNote": "首个周期内 0~28800 时段应沿用上一周期尾段（§7.9 注）；记录设备表现",
+      "basis": "§7.9",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-08",
+      "title": "validTo 运行中到期",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "validTo=<NOW+2m> 曲线 10000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 207, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+2m>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10},
+        {"title": "等到期后再查（应无限制）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "等 2 分钟后执行第 2 步",
+      "basis": "§7.8",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-09",
+      "title": "带时区偏移的时间串",
+      "priority": "P2",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "startSchedule 用 +08:00", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 208, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "2026-12-01T00:00:00+08:00", "validTo": "2026-12-31T23:59:59+08:00", "chargingSchedule": {"duration": 3600, "startSchedule": "2026-12-01T08:00:00+08:00", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}}, "expect": {}, "timeout": 10}
+      ],
+      "expectNote": "§3.15 要求接收方必须处理时区偏移；设备拒收属不合规，需记录",
+      "basis": "§3.15 MUST",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-15",
+      "title": "带毫秒的时间戳",
+      "priority": "P2",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "startSchedule 带 .500 毫秒", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 209, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "2026-12-01T00:00:00.000Z", "validTo": "2026-12-31T23:59:59.999Z", "chargingSchedule": {"duration": 3600, "startSchedule": "2026-12-01T08:00:00.500Z", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}}, "expect": {}, "timeout": 10}
+      ],
+      "expectNote": "§3.15：接收方 MUST 支持小数秒；记录设备是否拒收",
+      "basis": "§3.15 MUST",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-11",
+      "title": "【补充】period 超出 duration",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "duration=60，第二段 120s 起", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 210, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 60, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}, {"startPeriod": 120, "limit": 20000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10},
+        {"title": "查组合曲线（120s 段不应出现）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "超出 duration 的段 SHALL 不执行",
+      "basis": "§5.16 注",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-12",
+      "title": "【补充】duration 长于末段",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "duration=600，段 [0:15000] [120:20000]", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 211, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}, {"startPeriod": 120, "limit": 20000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10},
+        {"title": "查组合曲线（120s 后保持 20000 到 600s）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "末段值 SHALL 保持到 duration 结束",
+      "basis": "§5.16 注",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-13",
+      "title": "【补充】Daily duration 短于 24h",
+      "priority": "P1",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "Daily duration=7200", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 212, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Recurring", "recurrencyKind": "Daily", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 7200, "startSchedule": "<NOW-3h>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10},
+        {"title": "查组合曲线（2h 后应回落）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "duration 结束后回落低 stack 曲线；无则无限制",
+      "basis": "§5.16 注",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-14",
+      "title": "【补充】最高层无 duration 不回落",
+      "priority": "P1",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "低 stack 有 duration（15000）", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 213, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10},
+        {"title": "高 stack 无 duration（8000）", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 214, "stackLevel": 5, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "最高 stack 无 duration 时不会回落（§3.13.2 注）；一小时后查仍应为 8000",
+      "basis": "§3.13.2 注",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "EFF-16",
+      "title": "【补充】离线时 TxProfile 继续执行",
+      "priority": "P1",
+      "core": false,
+      "precondition": "A 枪充电中",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "下发 TxProfile 8000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 215, "stackLevel": 2, "chargingProfilePurpose": "TxProfile", "chargingProfileKind": "Absolute", "transactionId": "<TXID>", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-1m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "随后手动断网，观察功率是否仍受 8000 限制（§3.13.6）",
+      "basis": "§3.13.6",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    }
+  ]
+}

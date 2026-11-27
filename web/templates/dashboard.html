@@ -2,6 +2,12 @@
 {% block content %}
 <h1>📊 仪表盘</h1>
 
+<div id="fw-banner" class="fw-banner">
+  <span id="fw-banner-text" style="flex:1;"></span>
+  <button class="btn btn-sm" id="fw-btn-allow" style="display:none;" onclick="allowFirewall()">🔓 一键放行</button>
+  <button class="btn btn-sm" onclick="checkFirewall()">🔄 重新检测</button>
+</div>
+
 <div class="stats-grid">
   <div class="stat-card">
     <div class="stat-value">{{ online_count }}</div>
@@ -278,5 +284,80 @@ statusEvt.addEventListener("status_update", (e) => {
     }
   });
 });
+</script>
+
+<script>
+// ========= 防火墙检测 =========
+let fwChecking = false;
+async function checkFirewall() {
+  if (fwChecking) return;
+  fwChecking = true;
+  try {
+    const res = await fetch('/api/netcheck');
+    const d = await res.json();
+    renderFwBanner(d);
+  } catch (e) {
+    // 静默失败，不打扰正常使用
+  } finally {
+    fwChecking = false;
+  }
+}
+
+function renderFwBanner(d) {
+  const banner = document.getElementById('fw-banner');
+  const text = document.getElementById('fw-banner-text');
+  const allowBtn = document.getElementById('fw-btn-allow');
+  banner.className = 'fw-banner';
+  allowBtn.style.display = 'none';
+  if (!d || d.status === 'ok' || d.status === 'off' || d.status === 'unsupported') {
+    banner.style.display = 'none';
+    return;
+  }
+  if (d.status === 'blocked') {
+    banner.classList.add('block');
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    const names = (d.block_rules || []).map(r => '「' + esc(r.name) + '」').join('、');
+    text.innerHTML = '⛔ 检测到防火墙<b>阻止规则</b> ' + names + '，Block 优先于 Allow，需先删除该规则。删除方法：以管理员运行 <code>netsh advfirewall firewall delete rule name="规则名"</code>';
+    banner.style.display = 'flex';
+    return;
+  }
+  if (d.status === 'warning') {
+    banner.classList.add('warn');
+    text.textContent = '⚠️ ' + (d.message || '端口未放行，可能被防火墙拦截') + '。点击「一键放行」将弹出 UAC 确认。';
+    allowBtn.style.display = '';
+    banner.style.display = 'flex';
+    return;
+  }
+  if (d.message) {
+    banner.classList.add('warn');
+    text.textContent = '⚠️ ' + d.message;
+    banner.style.display = 'flex';
+  }
+}
+
+async function allowFirewall() {
+  const btn = document.getElementById('fw-btn-allow');
+  btn.disabled = true;
+  btn.textContent = '等待 UAC 确认…';
+  try {
+    const res = await fetch('/api/firewall/allow', { method: 'POST' });
+    const d = await res.json();
+    if (d.ok) {
+      btn.textContent = '✓ 已放行';
+      await checkFirewall();
+    } else if (d.cancelled) {
+      alert('已取消放行（UAC 被拒绝）。\n\n可手动放行：控制面板 → Windows Defender 防火墙 → 高级设置 → 入站规则 → 新建规则 → 端口 → TCP 8000,9000 → 允许连接');
+    } else {
+      alert('放行失败：' + (d.message || d.code));
+    }
+  } catch (e) {
+    alert('放行请求失败：' + e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🔓 一键放行';
+  }
+}
+
+checkFirewall();
 </script>
 {% endblock %}

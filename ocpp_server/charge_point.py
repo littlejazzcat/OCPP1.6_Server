@@ -62,7 +62,7 @@ class ChargePointHandler(BaseChargePoint):
             display_payload = payload if payload else {"raw": raw_msg if isinstance(raw_msg, str) else json.dumps(raw_msg)}
             publish(OcppMessage(charge_box_id=self.id, direction="IN",
                                 action=f"{action} ({type_name})" if action else f"[{type_name}]",
-                                payload=display_payload, msg_type=msg_type))
+                                payload=display_payload, msg_type=msg_type, uid=str(msg_id)))
         await super().route_message(raw_msg)
 
     def _soft_validate_payload(self, msg) -> list[dict]:
@@ -135,6 +135,7 @@ class ChargePointHandler(BaseChargePoint):
             charge_box_id=self.id, direction="OUT",
             action=f"{action} ({msg_type_name})" if action else f"[{msg_type_name}]",
             payload=payload if isinstance(payload, dict) else {"raw": str(payload)}, msg_type=msg_type,
+            uid=str(msg_id),
         ))
         await super()._send(message)
 

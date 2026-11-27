@@ -1,0 +1,888 @@
+{
+  "module": "SetChargingProfile",
+  "order": 2,
+  "cases": [
+    {
+      "id": "SCP-01",
+      "title": "合法 TxDefaultProfile（Absolute/W）基线",
+      "priority": "P0",
+      "core": true,
+      "precondition": "A 枪空闲、未插枪、无故障",
+      "setup": [
+        {"title": "清空历史曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {
+          "title": "下发 TxDefault 10000（duration 3600）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "查组合曲线（应为单段 10000）",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "插枪启动充电后实测功率 ≤10kW",
+      "basis": "§5.16.4",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-02",
+      "title": "period 缺 limit",
+      "priority": "P0",
+      "core": true,
+      "precondition": "基线环境：已生效 TxDefault=15000",
+      "setup": [
+        {"title": "清空并下发基线曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "下发 TxDefault 15000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {
+          "title": "period 删掉 limit",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        },
+        {
+          "title": "复核组合曲线仍为 15000",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "拒绝后原曲线必须保持（先校验后清旧）",
+      "basis": "§7.14 limit 必填",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-03",
+      "title": "period 缺 startPeriod",
+      "priority": "P1",
+      "core": false,
+      "precondition": "基线环境：已生效 TxDefault=15000",
+      "setup": [
+        {"title": "清空并下发基线曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "下发 TxDefault 15000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {
+          "title": "period 删掉 startPeriod",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"limit": 10000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        },
+        {
+          "title": "复核组合曲线仍为 15000",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "拒绝后原曲线保持",
+      "basis": "§7.14 startPeriod 必填",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-04",
+      "title": "period 元素不是对象",
+      "priority": "P1",
+      "core": false,
+      "precondition": "基线环境：已生效 TxDefault=15000",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}
+      ],
+      "steps": [
+        {
+          "title": "period=[5]",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [5]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "元素类型校验失败应拒绝",
+      "basis": "schema 类型",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-05",
+      "title": "chargingProfileId 非法（0 / -1）",
+      "priority": "P0",
+      "core": true,
+      "precondition": "基线环境：已生效 TxDefault=15000",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}
+      ],
+      "steps": [
+        {
+          "title": "chargingProfileId=0",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 0, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        },
+        {
+          "title": "chargingProfileId=-1",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": -1, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "id 必填且应为正整数",
+      "basis": "§7.8",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-06",
+      "title": "stackLevel 边界",
+      "priority": "P1",
+      "core": false,
+      "precondition": "基线环境：已生效 TxDefault=15000",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}
+      ],
+      "steps": [
+        {
+          "title": "stackLevel=-1",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 102, "stackLevel": -1, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 20000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        },
+        {
+          "title": "stackLevel=0（limit 20000）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 102, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 20000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "stackLevel ≥0；0 合法",
+      "basis": "§7.8 stackLevel >= 0",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-07",
+      "title": "limit 为负 / 为 0",
+      "priority": "P0",
+      "core": true,
+      "precondition": "基线环境：已生效 TxDefault=15000",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "limit=-1000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 103, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": -1000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        },
+        {
+          "title": "limit=0（记录设备行为）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 103, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 0}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "负值应拒绝；limit=0 规范未明确（部分实现视为停充），记录实测",
+      "basis": "§7.14 decimal",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-08",
+      "title": "duration 为负",
+      "priority": "P1",
+      "core": false,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "duration=-1",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 104, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": -1, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "记录设备是否拒绝",
+      "basis": "§7.13",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-09",
+      "title": "validTo ≤ validFrom",
+      "priority": "P0",
+      "core": true,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "validFrom=<NOW> validTo=<NOW-1m>",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 105, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW>", "validTo": "<NOW-1m>", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "窗口非法应拒绝",
+      "basis": "§7.8",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-10",
+      "title": "validTo 已过期",
+      "priority": "P0",
+      "core": true,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "validTo=<NOW-10m>",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 106, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW-10m>", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "已失效曲线应拒绝",
+      "basis": "§7.8",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-11",
+      "title": "startPeriod 非递增",
+      "priority": "P0",
+      "core": true,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "段 [0, 600, 300]",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 107, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}, {"startPeriod": 600, "limit": 12000}, {"startPeriod": 300, "limit": 14000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "分段时刻必须递增",
+      "basis": "§7.14",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-12",
+      "title": "段数超限（22 段）",
+      "priority": "P1",
+      "core": false,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "22 段曲线（已知无应答）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 108, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [
+            {"startPeriod": 0, "limit": 10000}, {"startPeriod": 3600, "limit": 10000}, {"startPeriod": 7200, "limit": 10000}, {"startPeriod": 10800, "limit": 10000}, {"startPeriod": 14400, "limit": 10000}, {"startPeriod": 18000, "limit": 10000}, {"startPeriod": 21600, "limit": 10000}, {"startPeriod": 25200, "limit": 10000}, {"startPeriod": 28800, "limit": 10000}, {"startPeriod": 32400, "limit": 10000}, {"startPeriod": 36000, "limit": 10000}, {"startPeriod": 39600, "limit": 10000}, {"startPeriod": 43200, "limit": 10000}, {"startPeriod": 46800, "limit": 10000}, {"startPeriod": 50400, "limit": 10000}, {"startPeriod": 54000, "limit": 10000}, {"startPeriod": 57600, "limit": 10000}, {"startPeriod": 61200, "limit": 10000}, {"startPeriod": 64800, "limit": 10000}, {"startPeriod": 68400, "limit": 10000}, {"startPeriod": 72000, "limit": 10000}, {"startPeriod": 75600, "limit": 10000}
+          ]}}},
+          "expect": {},
+          "timeout": 8
+        }
+      ],
+      "expectNote": "KI-01：cJSON 内存池不足导致无应答；应记录为已知缺陷",
+      "basis": "§3.13.5 ChargingScheduleMaxPeriods（对照 CAP-01）",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-13",
+      "title": "Recurring 未指定 recurrencyKind",
+      "priority": "P0",
+      "core": true,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "Recurring 无 recurrencyKind",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 109, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Recurring", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-35h>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 12000}, {"startPeriod": 43200, "limit": 24000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "规范未强制该字段；设备按 Daily 处理（记录行为）",
+      "basis": "§7.8 recurrencyKind 0..1",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-14",
+      "title": "Recurring 段越界（startPeriod > 86400）",
+      "priority": "P1",
+      "core": false,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "Daily 段 90000s",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 110, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Recurring", "recurrencyKind": "Daily", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-35h>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 12000}, {"startPeriod": 90000, "limit": 24000}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "规范：超出周期部分不应执行；记录设备是否拒收或静默截断",
+      "basis": "§5.16 注",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-15",
+      "title": "chargingRateUnit 非法 / 缺失",
+      "priority": "P0",
+      "core": true,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "unit=kW（枚举外）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 111, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "kW", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        },
+        {
+          "title": "缺 chargingRateUnit",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 111, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "非法枚举应拒绝；缺失必填记录设备行为（CallError/Rejected）",
+      "basis": "§7.12 / §7.13",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-16",
+      "title": "TxDefaultProfile + connectorId=0 整桩下发",
+      "priority": "P1",
+      "core": false,
+      "precondition": "双枪空闲",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "connectorId=0 下发 TxDefault 13000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 0, "csChargingProfiles": {"chargingProfileId": 112, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 13000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "A 枪组合曲线",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "B 枪组合曲线",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 2, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "对 A 枪单独下发 9000（应只替换 A）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 113, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 9000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "0 = 全桩生效；之后单枪下发只替换该枪（§3.13.1）",
+      "basis": "§3.13.1",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-17",
+      "title": "PointMax + connectorId=1（非法组合）",
+      "priority": "P1",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "ChargePointMaxProfile + connectorId=1",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 114, "stackLevel": 0, "chargingProfilePurpose": "ChargePointMaxProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 20000}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "规范：PointMax 仅允许 connectorId=0，应拒绝；记录实测",
+      "basis": "§3.13.1",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-18",
+      "title": "PointMax + 单位 A",
+      "priority": "P1",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "整桩 100A",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 0, "csChargingProfiles": {"chargingProfileId": 115, "stackLevel": 0, "chargingProfilePurpose": "ChargePointMaxProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "A", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 100}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "以 W 查询换算结果",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "A↔W 换算依赖额定电压与相数（缺省 3 相）",
+      "basis": "§7.12",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-19",
+      "title": "TxProfile 未充电时下发",
+      "priority": "P0",
+      "core": true,
+      "precondition": "A 枪空闲，无进行中交易",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "下发 TxProfile（无交易）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 116, "stackLevel": 2, "chargingProfilePurpose": "TxProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 1800, "startSchedule": "<NOW-2m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "规范：无交易应丢弃并回错误状态",
+      "basis": "§3.13.1",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-20",
+      "title": "TxProfile transactionId 不匹配",
+      "priority": "P0",
+      "core": true,
+      "precondition": "A 枪充电中（有进行中交易）",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "TxProfile transactionId=999999",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 117, "stackLevel": 2, "chargingProfilePurpose": "TxProfile", "chargingProfileKind": "Absolute", "transactionId": 999999, "chargingSchedule": {"duration": 1800, "startSchedule": "<NOW-2m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "记录设备是否拒绝或接受（规范建议按交易匹配）",
+      "basis": "§7.8 transactionId 语义",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-21",
+      "title": "TxProfile 正常下发",
+      "priority": "P0",
+      "core": true,
+      "precondition": "A 枪充电中（有进行中交易）",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "下发 TxDefault 15000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {
+          "title": "TxProfile transactionId=<TXID> limit=8000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 118, "stackLevel": 2, "chargingProfilePurpose": "TxProfile", "chargingProfileKind": "Absolute", "transactionId": "<TXID>", "chargingSchedule": {"duration": 1800, "startSchedule": "<NOW-2m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "查组合曲线（应为 8000）",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "停止充电后再查组合曲线，TxProfile 应失效并回 15000",
+      "basis": "§7.10 SHALL cease to be valid",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-22",
+      "title": "同一用途重复下发覆盖",
+      "priority": "P1",
+      "core": false,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "下发 id=101 / stack0 / 10000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "同 stack 不同 id=102 / 8000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 102, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "查组合曲线（应为 8000）",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "后发曲线覆盖（同 stack+purpose 替换）",
+      "basis": "§5.16.3",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-23",
+      "title": "缺 csChargingProfiles",
+      "priority": "P1",
+      "core": false,
+      "precondition": "任意",
+      "setup": [],
+      "steps": [
+        {
+          "title": "payload 只有 connectorId",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "记录设备回 CallError 还是 Rejected",
+      "basis": "§6.43 必填",
+      "cleanup": []
+    },
+    {
+      "id": "SCP-101",
+      "title": "【补充】同 chargingProfileId 重复下发",
+      "priority": "P1",
+      "core": false,
+      "precondition": "基线环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "id=120 / 10000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 120, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "同 id=120 改 8000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 120, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "查组合曲线（应为 8000）",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "同 id 应替换（§5.16.3 双条件之一）",
+      "basis": "§5.16.3",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-103",
+      "title": "【补充】stackLevel 高低叠加",
+      "priority": "P1",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "stack0 / 15000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 121, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "stack5 / 10000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 122, "stackLevel": 5, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "查组合曲线（应为 10000）",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "清掉高 stack，回落到 15000",
+          "action": "ClearChargingProfile",
+          "payload": {"connectorId": 1, "chargingProfilePurpose": "TxDefaultProfile", "stackLevel": 5},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "高层优先；清除后回落低层",
+      "basis": "§3.13.2",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-104",
+      "title": "【补充】DC 下发 numberPhases",
+      "priority": "P2",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "numberPhases=1",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 123, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000, "numberPhases": 1}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "DC 应忽略相数，不应报错",
+      "basis": "§7.14",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-105",
+      "title": "【补充】limit 非一位小数",
+      "priority": "P2",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "limit=10000.05",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 124, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000.05}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "规范要求最多一位小数；记录设备容错",
+      "basis": "§7.14",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-107",
+      "title": "【补充】Relative 曲线",
+      "priority": "P1",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "Relative（无 startSchedule）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 125, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Relative", "chargingSchedule": {"duration": 3600, "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}, {"startPeriod": 60, "limit": 20000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "插枪启动后按交易起点计算分段",
+      "basis": "§7.9",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-108",
+      "title": "【补充】TxProfile 缺 transactionId",
+      "priority": "P1",
+      "core": false,
+      "precondition": "A 枪充电中",
+      "setup": [],
+      "steps": [
+        {
+          "title": "TxProfile 不带 transactionId",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 126, "stackLevel": 2, "chargingProfilePurpose": "TxProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 1800, "startSchedule": "<NOW-2m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "CSMS 侧违规（§5.16 要求交易曲线必带 transactionId）；记录设备是否接受",
+      "basis": "§5.16 前注",
+      "cleanup": []
+    },
+    {
+      "id": "SCP-109",
+      "title": "【补充】connectorId 越界",
+      "priority": "P1",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [],
+      "steps": [
+        {
+          "title": "connectorId=99",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 99, "csChargingProfiles": {"chargingProfileId": 127, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Rejected"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "未知枪号应拒绝",
+      "basis": "§3.8 枪号 1..N 连续",
+      "cleanup": []
+    },
+    {
+      "id": "SCP-110",
+      "title": "【补充】stackLevel 达能力上限",
+      "priority": "P1",
+      "core": false,
+      "precondition": "先执行 CAP-01 读取 ChargeProfileMaxStackLevel",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "stackLevel=10（按 CAP-01 实际值调整）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 128, "stackLevel": 10, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {},
+          "timeout": 10
+        },
+        {
+          "title": "stackLevel=11（超上限，按实际值调整）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 129, "stackLevel": 11, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "上限值应接受；超限值记录拒绝策略",
+      "basis": "§3.13.5",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-111",
+      "title": "【补充】段数等于能力上限",
+      "priority": "P1",
+      "core": false,
+      "precondition": "先执行 CAP-01 读取 ChargingScheduleMaxPeriods",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "5 段曲线",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 130, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}, {"startPeriod": 3600, "limit": 11000}, {"startPeriod": 7200, "limit": 12000}, {"startPeriod": 10800, "limit": 13000}, {"startPeriod": 14400, "limit": 14000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "22 段曲线（应超上限）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 131, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [
+            {"startPeriod": 0, "limit": 10000}, {"startPeriod": 3600, "limit": 10000}, {"startPeriod": 7200, "limit": 10000}, {"startPeriod": 10800, "limit": 10000}, {"startPeriod": 14400, "limit": 10000}, {"startPeriod": 18000, "limit": 10000}, {"startPeriod": 21600, "limit": 10000}, {"startPeriod": 25200, "limit": 10000}, {"startPeriod": 28800, "limit": 10000}, {"startPeriod": 32400, "limit": 10000}, {"startPeriod": 36000, "limit": 10000}, {"startPeriod": 39600, "limit": 10000}, {"startPeriod": 43200, "limit": 10000}, {"startPeriod": 46800, "limit": 10000}, {"startPeriod": 50400, "limit": 10000}, {"startPeriod": 54000, "limit": 10000}, {"startPeriod": 57600, "limit": 10000}, {"startPeriod": 61200, "limit": 10000}, {"startPeriod": 64800, "limit": 10000}, {"startPeriod": 68400, "limit": 10000}, {"startPeriod": 72000, "limit": 10000}, {"startPeriod": 75600, "limit": 10000}
+          ]}}},
+          "expect": {},
+          "timeout": 8
+        }
+      ],
+      "expectNote": "上限内接受；超限记录（本机 22 段无应答，见 KI-01）",
+      "basis": "§3.13.5",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-112",
+      "title": "【补充】单位不在允许列表",
+      "priority": "P1",
+      "core": false,
+      "precondition": "先执行 CAP-01 确认 ChargingScheduleAllowedChargingRateUnit",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "下发 W（若设备只允许 A 则应 NotSupported）",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 132, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "按 CAP-01 结果调整单位；不支持时应回 NotSupported（§7.11）",
+      "basis": "§7.11 + §3.13.5",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-114",
+      "title": "【补充】validFrom / validTo 缺省",
+      "priority": "P2",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "不带 validFrom/validTo",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 133, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 3600, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 10000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "缺省 validFrom = 收到即生效；缺省 validTo = 一直有效直到被替换",
+      "basis": "§7.8",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "SCP-116",
+      "title": "【补充】未来 validFrom 的同层替换",
+      "priority": "P1",
+      "core": false,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {
+          "title": "当前生效曲线 15000",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 134, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "同 stack+purpose，validFrom=<NOW+10m> 替换",
+          "action": "SetChargingProfile",
+          "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 135, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW+10m>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 9000}]}}},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        },
+        {
+          "title": "立即查组合曲线（应回落默认，不体现 9000）",
+          "action": "GetCompositeSchedule",
+          "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"},
+          "expect": {"status": "Accepted"},
+          "timeout": 10
+        }
+      ],
+      "expectNote": "替换后到 validFrom 前应回落默认行为（§3.13.2 注）；10 分钟后再查应生效 9000",
+      "basis": "§3.13.2 注",
+      "cleanup": [{"title": "清空曲线", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    }
+  ]
+}

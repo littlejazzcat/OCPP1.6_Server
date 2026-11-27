@@ -64,6 +64,32 @@ async def _check_update_on_startup():
         pass
 
 
+async def _check_firewall_on_startup():
+    """启动时检测防火墙是否放行端口（仅 Windows）"""
+    try:
+        from ocpp_server import netcheck
+        loop = asyncio.get_running_loop()
+        res = await loop.run_in_executor(
+            None, lambda: netcheck.check([settings.web_port, settings.ws_port])
+        )
+        status = res.get("status")
+        if status == "warning":
+            logger.warning(f"⚠ 防火墙：{res.get('message')}")
+            logger.warning("   可在仪表盘顶部点「一键放行」，或手动放行 TCP 端口")
+        elif status == "blocked":
+            logger.warning(f"⚠ 防火墙：{res.get('message')}")
+            for br in res.get("block_rules", []):
+                logger.warning(f"   阻止规则：{br.get('name')}  ({br.get('program')})")
+        elif status == "ok":
+            logger.info("防火墙检查通过：端口已有放行规则 ✓")
+        elif status == "off":
+            logger.info("防火墙未启用，不会拦截连接")
+        else:
+            logger.debug(f"防火墙检查：{res.get('message')}")
+    except Exception as e:
+        logger.debug(f"防火墙检查跳过: {e}")
+
+
 async def main():
     logger.info("=" * 50)
     logger.info(f"OCPP 1.6 CSMS Server v{VERSION}")
@@ -77,6 +103,9 @@ async def main():
 
     # 后台检测更新
     asyncio.create_task(_check_update_on_startup())
+
+    # 后台检测防火墙放行状态
+    asyncio.create_task(_check_firewall_on_startup())
 
     # 启动 WebSocket 服务器
     async def _ws_with_log():

@@ -16,6 +16,7 @@ class OcppMessage:
     seq: int = 0                     # 全局递增序号
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).strftime("%H:%M:%S.%f")[:-3])
     msg_type: int = 0                # 2=CALL, 3=CALLRESULT, 4=CALLERROR, 0=其他
+    uid: str = ""                   # OCPP uniqueId（测试用例执行时为用户指定）
 
 
 # 全局消息队列（SSE 端轮询 drain）

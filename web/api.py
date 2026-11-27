@@ -14,18 +14,18 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-from fastapi import Depends, HTTPException, Request
+from fastapi import Body, Depends, HTTPException, Request
 from packaging.version import Version
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .app import app
-from config import VERSION
+from config import VERSION, settings
 from models.database import async_session, get_session
 from models.schema import ChargePoint, Transaction, OcppTag, Connector, MeterValue
 from services import cp_service, auth_service, transaction_service
 from ocpp_server.server import get_connection, get_online_charge_points
 from ocpp_server.message_bus import get_history_page
-from ocpp_server import handler_config, message_config
+from ocpp_server import handler_config, message_config, netcheck, test_runner
 
 REPO = "littlejazzcat/OCPP1.6_Server"
 GITEE_REPO = "littlejazzcat/OCPP1.6_Server"
@@ -326,7 +326,8 @@ async def api_block_tag(id_tag: str, blocked: bool = True):
 async def api_messages(offset: int = 0, limit: int = 10):
     page = get_history_page(offset=offset, limit=limit)
     return {"messages": [{"seq": m.seq, "charge_box_id": m.charge_box_id, "direction": m.direction,
-             "action": m.action, "payload": m.payload, "timestamp": m.timestamp, "msg_type": m.msg_type}
+             "action": m.action, "payload": m.payload, "timestamp": m.timestamp, "msg_type": m.msg_type,
+             "uid": m.uid}
             for m in page["messages"]], "total": page["total"], "has_newer": page["has_newer"], "has_older": page["has_older"]}
 
 
@@ -642,3 +643,71 @@ del "%~f0" >nul 2>&1
         return {"ok": True, "message": "Update started"}
     except Exception as e:
         return {"ok": False, "error": str(e)}
+
+
+# ---------- 防火墙检测与放行 ----------
+
+_checked_ports = lambda: [settings.web_port, settings.ws_port]  # noqa: E731
+
+
+@app.get("/api/netcheck")
+async def api_netcheck():
+    """防火墙状态与端口放行检查（免管理员，子进程读 COM）"""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, lambda: netcheck.check(_checked_ports()))
+
+
+@app.post("/api/firewall/allow")
+async def api_firewall_allow():
+    """UAC 提权添加入站放行规则（阻塞直到用户确认或取消）"""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, lambda: netcheck.add_allow_rule(_checked_ports()))
+
+
+# ---------- 测试用例执行 ----------
+
+def _require_online_cp(charge_box_id: str):
+    cp = get_connection(charge_box_id)
+    if not cp:
+        raise HTTPException(status_code=400, detail="充电桩不在线")
+    return cp
+
+
+@app.get("/api/testcases")
+async def api_testcases():
+    """内置测试用例列表（按模块分组）"""
+    return test_runner.list_modules()
+
+
+@app.get("/api/testcases/{case_id}")
+async def api_testcase_detail(case_id: str):
+    """单条用例详情（含 setup/steps/cleanup）"""
+    case = test_runner.get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="用例不存在")
+    return case
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/setup")
+async def api_test_setup(charge_box_id: str, body: dict = Body(...)):
+    """执行用例前置步骤（按顺序，任一失败即中止）"""
+    cp = _require_online_cp(charge_box_id)
+    case_id = body.get("caseId", "")
+    return await test_runner.run_setup(cp, case_id)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/step")
+async def api_test_step(charge_box_id: str, body: dict = Body(...)):
+    """执行单个测试步骤"""
+    cp = _require_online_cp(charge_box_id)
+    case_id = body.get("caseId", "")
+    index = int(body.get("index", 0))
+    return await test_runner.run_step(cp, case_id, index)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/cleanup")
+async def api_test_cleanup(charge_box_id: str, body: dict = Body(...)):
+    """执行用例清理步骤，恢复现场"""
+    cp = _require_online_cp(charge_box_id)
+    case_id = body.get("caseId", "")
+    return await test_runner.run_cleanup(cp, case_id)

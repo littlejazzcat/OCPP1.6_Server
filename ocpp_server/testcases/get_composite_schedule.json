@@ -1,0 +1,216 @@
+{
+  "module": "GetCompositeSchedule",
+  "order": 5,
+  "cases": [
+    {
+      "id": "GCS-01",
+      "title": "无任何曲线",
+      "priority": "P0",
+      "core": true,
+      "precondition": "空环境",
+      "setup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}],
+      "steps": [
+        {"title": "查询", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "应返回无限制或空 schedule",
+      "basis": "§5.7",
+      "cleanup": []
+    },
+    {
+      "id": "GCS-02",
+      "title": "仅整桩曲线",
+      "priority": "P0",
+      "core": true,
+      "precondition": "仅 PointMax=20000",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "下发 PointMax 20000", "action": "SetChargingProfile", "payload": {"connectorId": 0, "csChargingProfiles": {"chargingProfileId": 201, "stackLevel": 0, "chargingProfilePurpose": "ChargePointMaxProfile", "chargingProfileKind": "Absolute", "validFrom": "<NOW-1d>", "validTo": "<NOW+30d>", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 20000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {"title": "查询", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "应为 20000",
+      "basis": "§3.13.3",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "GCS-03",
+      "title": "整桩 + 枪默认取小",
+      "priority": "P0",
+      "core": true,
+      "precondition": "PointMax=20000、TxDefault=15000",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "PointMax 20000", "action": "SetChargingProfile", "payload": {"connectorId": 0, "csChargingProfiles": {"chargingProfileId": 201, "stackLevel": 0, "chargingProfilePurpose": "ChargePointMaxProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 20000}]}}}, "expect": {"status": "Accepted"}},
+        {"title": "TxDefault 15000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {"title": "查询（应为 15000）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "逐时段取最小值",
+      "basis": "§3.13.3",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "GCS-04",
+      "title": "充电中叠加 TxProfile",
+      "priority": "P0",
+      "core": true,
+      "precondition": "充电中，TxDefault=15000",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "TxDefault 15000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}}, "expect": {"status": "Accepted"}},
+        {"title": "TxProfile 8000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 301, "stackLevel": 2, "chargingProfilePurpose": "TxProfile", "chargingProfileKind": "Absolute", "transactionId": "<TXID>", "chargingSchedule": {"duration": 1800, "startSchedule": "<NOW-1m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {"title": "查询（应为 8000）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "TxProfile 优先",
+      "basis": "§3.13.3",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "GCS-05",
+      "title": "交易结束后 TxProfile 失效",
+      "priority": "P0",
+      "core": true,
+      "precondition": "充电中已下发 TxProfile",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "TxDefault 15000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}}, "expect": {"status": "Accepted"}},
+        {"title": "TxProfile 8000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 301, "stackLevel": 2, "chargingProfilePurpose": "TxProfile", "chargingProfileKind": "Absolute", "transactionId": "<TXID>", "chargingSchedule": {"duration": 1800, "startSchedule": "<NOW-1m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 8000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {"title": "停止充电后查询（应回 15000）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "先手动停止充电，再执行本步骤",
+      "basis": "§7.10 SHALL cease to be valid",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "GCS-06",
+      "title": "请求单位 A、曲线单位 W",
+      "priority": "P1",
+      "core": false,
+      "precondition": "曲线单位 W",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "TxDefault W 15000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {"title": "以 A 查询", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "A"}, "expect": {}, "timeout": 10}
+      ],
+      "expectNote": "按额定电压与相数换算，或回 Rejected，记录实测",
+      "basis": "§7.12",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "GCS-07",
+      "title": "duration=0",
+      "priority": "P0",
+      "core": true,
+      "precondition": "任意",
+      "setup": [],
+      "steps": [
+        {"title": "duration=0", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 0, "chargingRateUnit": "W"}, "expect": {"status": "Rejected"}, "timeout": 10}
+      ],
+      "expectNote": "duration 必须 >0",
+      "basis": "§6.21",
+      "cleanup": []
+    },
+    {
+      "id": "GCS-08",
+      "title": "connectorId 越界",
+      "priority": "P0",
+      "core": true,
+      "precondition": "任意",
+      "setup": [],
+      "steps": [
+        {"title": "connectorId=99", "action": "GetCompositeSchedule", "payload": {"connectorId": 99, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Rejected"}, "timeout": 10}
+      ],
+      "expectNote": "未知枪号应拒绝",
+      "basis": "§5.7",
+      "cleanup": []
+    },
+    {
+      "id": "GCS-09",
+      "title": "chargingRateUnit=kW",
+      "priority": "P1",
+      "core": false,
+      "precondition": "任意",
+      "setup": [],
+      "steps": [
+        {"title": "unit=kW", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "kW"}, "expect": {}, "timeout": 10}
+      ],
+      "expectNote": "枚举外应拒绝，记录实测",
+      "basis": "§7.12",
+      "cleanup": []
+    },
+    {
+      "id": "GCS-10",
+      "title": "缺 chargingRateUnit",
+      "priority": "P1",
+      "core": false,
+      "precondition": "任意",
+      "setup": [],
+      "steps": [
+        {"title": "不带单位查询", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "缺省用设备默认单位",
+      "basis": "§6.21 0..1",
+      "cleanup": []
+    },
+    {
+      "id": "GCS-11",
+      "title": "返回时间基准",
+      "priority": "P1",
+      "core": false,
+      "precondition": "有生效曲线",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "TxDefault 两段", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}, {"startPeriod": 300, "limit": 20000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {"title": "查询并核对 scheduleStart", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "scheduleStart 应为当前段起点，区间 X..X+duration",
+      "basis": "§5.7",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "GCS-12",
+      "title": "段边界与 duration 截断",
+      "priority": "P1",
+      "core": false,
+      "precondition": "两段曲线",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "TxDefault 两段（300s 切段）", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}, {"startPeriod": 300, "limit": 20000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {"title": "查询 duration=90（应截断在第一段内）", "action": "GetCompositeSchedule", "payload": {"connectorId": 1, "duration": 90, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "返回段应截断到 duration",
+      "basis": "§5.7",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    },
+    {
+      "id": "GCS-13",
+      "title": "【补充】connectorId=0 整桩总消耗",
+      "priority": "P1",
+      "core": false,
+      "precondition": "双枪均有曲线",
+      "setup": [
+        {"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}},
+        {"title": "A 枪 15000", "action": "SetChargingProfile", "payload": {"connectorId": 1, "csChargingProfiles": {"chargingProfileId": 101, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 15000}]}}}, "expect": {"status": "Accepted"}},
+        {"title": "B 枪 16000", "action": "SetChargingProfile", "payload": {"connectorId": 2, "csChargingProfiles": {"chargingProfileId": 102, "stackLevel": 0, "chargingProfilePurpose": "TxDefaultProfile", "chargingProfileKind": "Absolute", "chargingSchedule": {"duration": 86400, "startSchedule": "<NOW-10m>", "chargingRateUnit": "W", "chargingSchedulePeriod": [{"startPeriod": 0, "limit": 16000}]}}}, "expect": {"status": "Accepted"}}
+      ],
+      "steps": [
+        {"title": "connectorId=0 查询（电网总期望消耗）", "action": "GetCompositeSchedule", "payload": {"connectorId": 0, "duration": 600, "chargingRateUnit": "W"}, "expect": {"status": "Accepted"}, "timeout": 10}
+      ],
+      "expectNote": "应返回整桩对电网的总消耗，不是单枪值（§5.7 + §6.21）",
+      "basis": "§5.7",
+      "cleanup": [{"title": "清空", "action": "ClearChargingProfile", "payload": {}, "expect": {}}]
+    }
+  ]
+}
