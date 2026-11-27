@@ -13,7 +13,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "PointMax 20000",
@@ -96,7 +101,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -111,7 +121,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "A 枪 10000",
@@ -203,7 +218,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -218,7 +238,12 @@
           "title": "清空并限 10000",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "TxDefault 10000",
@@ -279,7 +304,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -294,7 +324,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "取消旧预约",
@@ -373,7 +408,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -388,7 +428,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -467,7 +512,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },

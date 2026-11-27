@@ -14,7 +14,10 @@
           "action": "ClearChargingProfile",
           "payload": {},
           "expect": {
-            "status": "Accepted"
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
           }
         }
       ],
@@ -81,7 +84,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -96,7 +104,12 @@
           "title": "清空并下发基线曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "下发 TxDefault 15000",
@@ -179,7 +192,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -194,7 +212,12 @@
           "title": "清空并下发基线曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "下发 TxDefault 15000",
@@ -275,7 +298,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -290,7 +318,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -327,7 +360,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -342,7 +380,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -410,7 +453,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -425,7 +473,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -493,7 +546,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -508,7 +566,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -574,7 +637,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -589,7 +657,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -627,7 +700,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -642,7 +720,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -684,7 +767,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -699,7 +787,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -741,7 +834,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -756,7 +854,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -804,7 +907,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -819,7 +927,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "读取分段数上限（看报文区返回值）",
@@ -952,7 +1065,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -967,7 +1085,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1013,7 +1136,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1028,7 +1156,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1073,7 +1206,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1088,7 +1226,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1153,7 +1296,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1168,7 +1316,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1264,7 +1417,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1279,7 +1437,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1317,7 +1480,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1332,7 +1500,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1387,7 +1560,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1402,7 +1580,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1442,7 +1625,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1457,7 +1645,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1496,7 +1689,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1511,7 +1709,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "下发 TxDefault 15000",
@@ -1593,7 +1796,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1608,7 +1816,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1690,7 +1903,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1727,7 +1945,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1809,7 +2032,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1824,7 +2052,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1919,7 +2152,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1934,7 +2172,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -1973,7 +2216,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -1988,7 +2236,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -2026,7 +2279,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -2041,7 +2299,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -2084,7 +2347,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -2179,7 +2447,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "读取智能充电能力键（看报文区返回值后判定）",
@@ -2257,7 +2530,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -2272,7 +2550,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "读取智能充电能力键（看报文区返回值后判定）",
@@ -2452,7 +2735,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -2467,7 +2755,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "读取智能充电能力键（看报文区返回值后判定）",
@@ -2519,7 +2812,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -2534,7 +2832,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -2574,7 +2877,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -2589,7 +2897,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ],
       "steps": [
@@ -2674,7 +2987,12 @@
           "title": "清空曲线",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     }

@@ -263,7 +263,11 @@ def _check_expect(spec: dict, resp) -> tuple[bool, str]:
         return True, "收到应答"
     for key, want in expect.items():
         got = resolve_path(actual, key)
-        if got != want:
+        if isinstance(want, list):
+            # 列表 = 任一匹配（如清空曲线：Accepted 或 Unknown 均合法）
+            if got not in want:
+                return False, f"{key} 期望 {'/'.join(map(str, want))} 之一，实际 {got!r}"
+        elif got != want:
             return False, f"{key} 期望 {want!r}，实际 {got!r}"
     return True, "应答匹配"
 

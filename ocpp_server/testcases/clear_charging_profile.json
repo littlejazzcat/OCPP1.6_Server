@@ -13,7 +13,12 @@
           "title": "清空并下发 id=101",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "下发曲线",
@@ -76,7 +81,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -91,7 +101,12 @@
           "title": "清空并下发",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "下发曲线",
@@ -143,7 +158,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -182,7 +202,12 @@
           "title": "清空并下发",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "下发曲线",
@@ -251,7 +276,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "A 枪曲线",
@@ -353,7 +383,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     },
@@ -390,7 +425,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         },
         {
           "title": "下发 PointMax",
@@ -441,7 +481,12 @@
           "title": "清空",
           "action": "ClearChargingProfile",
           "payload": {},
-          "expect": {}
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
         }
       ]
     }
