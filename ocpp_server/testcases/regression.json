@@ -92,6 +92,20 @@
             "status": "Accepted"
           },
           "timeout": 10
+        },
+        {
+          "title": "记录重启后组合曲线",
+          "action": "Prompt",
+          "input": {
+            "message": "完成断电重启并重连后查询组合曲线，按 kW 填写 limit（应与重启前一致 10kW）",
+            "fields": [
+              {
+                "name": "limit_after_reboot_kw",
+                "label": "重启后组合曲线 limit (kW)",
+                "type": "number"
+              }
+            ]
+          }
         }
       ],
       "expectNote": "手动断电重启并重连后重复查询，仍应为 10000；插枪实测功率 ≤10kW",

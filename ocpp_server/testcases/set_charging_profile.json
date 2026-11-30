@@ -75,6 +75,20 @@
             "agg": "max",
             "le": 10000
           }
+        },
+        {
+          "title": "记录实际功率限制（插枪充电后填写）",
+          "action": "Prompt",
+          "input": {
+            "message": "等待功率稳定后查看桩上实际输出功率，按 kW 填写实际功率限制",
+            "fields": [
+              {
+                "name": "power_limit_kw",
+                "label": "实际功率限制 (kW)",
+                "type": "number"
+              }
+            ]
+          }
         }
       ],
       "expectNote": "插枪启动充电后执行最后一步，自动取 60 秒内最大功率判定 ≤10kW；无采样则需人工确认",
@@ -1787,6 +1801,20 @@
             "chargingSchedule.chargingSchedulePeriod[0].limit": 8000
           },
           "timeout": 10
+        },
+        {
+          "title": "确认停止充电后曲线回落",
+          "action": "Prompt",
+          "input": {
+            "message": "手动停止充电，等待 5 秒后查询组合曲线，按 kW 填写 limit（应回到 TxDefault 15kW）",
+            "fields": [
+              {
+                "name": "limit_after_stop_kw",
+                "label": "停止后组合曲线 limit (kW)",
+                "type": "number"
+              }
+            ]
+          }
         }
       ],
       "expectNote": "停止充电后再查组合曲线，TxProfile 应失效并回 15000",

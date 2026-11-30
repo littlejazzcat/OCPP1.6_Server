@@ -41,6 +41,20 @@
               "connector_id": 1
             }
           }
+        },
+        {
+          "title": "确认 HMI 预约显示",
+          "action": "Prompt",
+          "input": {
+            "message": "查看桩上 HMI / 指示灯，确认预约是否生效（填 1 表示是，填 0 表示否）",
+            "fields": [
+              {
+                "name": "hmi_reserved",
+                "label": "HMI 是否显示预约（1=是，0=否）",
+                "type": "number"
+              }
+            ]
+          }
         }
       ],
       "expectNote": "预约成功后 15 秒内应收到 StatusNotification(Reserved)；HMI 显示与取消后回 Available 需人工确认",
@@ -531,6 +545,20 @@
             "status": "Rejected"
           },
           "timeout": 10
+        },
+        {
+          "title": "确认到期后插枪可启动",
+          "action": "Prompt",
+          "input": {
+            "message": "预约到期后插入车辆并刷卡/启动，确认是否能正常充电（填 1 表示是，填 0 表示否）",
+            "fields": [
+              {
+                "name": "started",
+                "label": "是否正常启动充电（1=是，0=否）",
+                "type": "number"
+              }
+            ]
+          }
         }
       ],
       "expectNote": "到期后应收到 StatusNotification(Available)；取消回 Rejected；随后可正常启动充电（§5.13 终止条件 2）",

@@ -125,6 +125,7 @@
 
     <!-- Testing 标签页 -->
     <div class="tab-content" id="tab-testing">
+      <div id="test-prompt" class="test-prompt" style="display:none;"></div>
       <div class="test-toolbar">
         <button class="btn btn-sm btn-primary" id="btn-test-start" onclick="startBatch()" title="自动执行所有勾选的测试项">▶ 开始测试</button>
         <button class="btn btn-sm" id="btn-test-pause" onclick="pauseBatch()" title="当前用例完成后暂停">⏸ 暂停</button>
@@ -302,7 +303,19 @@
       </div>
     </div>
 
-    <div id="cmd-modal" class="cmd-modal" style="display:none;">
+    <!-- 实桩数据录入弹窗 -->
+<div id="input-modal" class="cmd-modal" style="display:none;">
+  <div class="cmd-modal-content" style="min-width:380px;">
+    <div class="cmd-modal-title" id="input-modal-title">实桩数据录入</div>
+    <div id="input-modal-body" style="max-height:50vh;overflow-y:auto;"></div>
+    <div class="cmd-modal-actions">
+      <button class="btn btn-sm" onclick="closeInputModal()">取消</button>
+      <button class="btn btn-sm btn-success" onclick="submitInputModal()">提交</button>
+    </div>
+  </div>
+</div>
+
+<div id="cmd-modal" class="cmd-modal" style="display:none;">
       <div class="cmd-modal-content">
         <div class="cmd-modal-title" id="cmd-modal-title"></div>
         <div id="cmd-modal-body" style="max-height:60vh;overflow-y:auto;"></div>
@@ -1292,10 +1305,18 @@ window.addEventListener('beforeunload', () => {
 
 <script>
 // ========== Testing 页：结构化测试用例执行 ==========
+// 弹窗节点被模板放在了右侧命令栏里（切到 Testing 时命令栏会隐藏），统一挪到 body 避免被连带隐藏
+['handler-modal', 'input-modal', 'cmd-modal'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) document.body.appendChild(el);
+});
+
 let testModules = [];
 let currentCase = null;
+let currentCaseId = null;
 let previousCaseId = null;
 let testLogEntries = [];
+let testLogSinceSeq = 0;   // 打开用例时的报文基线，之前的不显示
 let testPollTimer = null;
 const testRecords = {};    // caseId -> {actual, conclusion}（内存级）
 const stepResults = {};    // caseId -> {stepIndex: true/false/null}
@@ -1323,11 +1344,11 @@ function renderTestTree() {
     const inner = mod.groups.map((g) => {
       const head = g.group ? `<div class="test-group-head">${escHtml(g.group)}</div>` : '';
       return head + g.cases.map(c => `
-        <div class="test-case-row" id="tc-${c.id}">
+        <div class="test-case-row" id="tc-${c.id}" onclick="onCaseRowClick(event, '${c.id}')">
           <input type="checkbox" class="test-case-check" id="chk-${c.id}" checked
                  onclick="event.stopPropagation()" onchange="updateTestSelectedCount()">
-          <span class="test-case-id" onclick="selectTestCase('${c.id}')" style="cursor:pointer;">${c.id}</span>
-          <span class="test-case-title" title="${escHtml(c.title)}" onclick="selectTestCase('${c.id}')">${escHtml(c.title)}</span>
+          <span class="test-case-id">${c.id}</span>
+          <span class="test-case-title" title="${escHtml(c.title)}">${escHtml(c.title)}</span>
           ${c.core ? '<span class="test-core">★</span>' : ''}
           <span class="test-prio ${c.priority}">${c.priority}</span>
           <span class="test-badge" id="badge-${c.id}"></span>
@@ -1350,6 +1371,11 @@ function renderTestTree() {
   if (testModules.length) toggleTestModule(0, true);
 }
 
+function onCaseRowClick(ev, id) {
+  if (ev.target && ev.target.classList && ev.target.classList.contains('test-case-check')) return;
+  selectTestCase(id);
+}
+
 function updateTestSelectedCount() {
   const el = document.getElementById('test-selected-count');
   if (!el) return;
@@ -1367,19 +1393,21 @@ function toggleTestModule(mi, forceOpen) {
   caret.textContent = open ? '▾' : '▸';
 }
 
-async function selectTestCase(id) {
-  // 切换用例时自动跑上一条的清理，保持现场干净
-  if (previousCaseId && previousCaseId !== id) {
+async function selectTestCase(id, viewOnly) {
+  // 手动切换用例时自动跑上一条的清理，保持现场干净（批量自动跳转不做）
+  if (!viewOnly && previousCaseId && previousCaseId !== id) {
     fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/cleanup`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({caseId: previousCaseId})
     }).catch(() => {});
   }
-  previousCaseId = id;
+  if (!viewOnly) previousCaseId = id;
 
   document.querySelectorAll('.test-case-row.active').forEach(e => e.classList.remove('active'));
   const row = document.getElementById('tc-' + id);
   if (row) row.classList.add('active');
+  if (currentCaseId === id) return;   // 已展示则不重复渲染/重跑前置
+  currentCaseId = id;
 
   try {
     const res = await fetch('/api/testcases/' + encodeURIComponent(id));
@@ -1390,16 +1418,25 @@ async function selectTestCase(id) {
     return;
   }
   renderTestPanel();
-  stepResults[id] = {};   // 切换用例时清空旧的步骤判定
+  if (!viewOnly) stepResults[id] = {};
   document.getElementById('test-log-uid').style.display = '';
   document.getElementById('test-log-uid').textContent = id;
+  // 打开用例后清空历史报文：以当前最新序号为基线，只展示之后的新报文
   testLogEntries = [];
   document.getElementById('test-log').innerHTML = '<div class="test-log-empty">等待报文…</div>';
-  await refreshTestLog();
-  // 轮询兜底：SSE 队列是多客户端共用的，单靠 SSE 可能漏报文
+  testLogSinceSeq = await fetchLatestSeq();
   if (testPollTimer) clearInterval(testPollTimer);
   testPollTimer = setInterval(refreshTestLog, 1500);
-  await runTestSetup();
+}
+
+async function fetchLatestSeq() {
+  try {
+    const res = await fetch('/api/messages?offset=0&limit=50');
+    const d = await res.json();
+    return (d.messages || []).reduce((mx, x) => Math.max(mx, x.seq || 0), 0);
+  } catch (e) {
+    return 0;
+  }
 }
 
 function renderTestPanel() {
@@ -1414,15 +1451,24 @@ function renderTestPanel() {
       </span>
     </div>`).join('') || '<div class="test-step-none">无前置步骤</div>';
 
-  const stepRows = (c.steps || []).map((s, i) => `
+  const stepRows = (c.steps || []).map((s, i) => {
+    const isPrompt = s.action === 'Prompt';
+    const btn = isPrompt
+      ? `<button class="btn btn-sm test-run-btn" onclick="promptStepInput(${i})">✎ 录入</button>`
+      : `<button class="btn btn-sm test-run-btn" onclick="runTestStep(${i})">▶ 执行</button>`;
+    const meta = isPrompt
+      ? 'Prompt → 实桩数据录入'
+      : `${escHtml(s.action)}${s.expectCallError ? ' → 预期 CALLERROR' : s.expect ? ' → ' + escHtml(Object.entries(s.expect).map(([k, v]) => k + '=' + v).join(', ')) : ' → 记录应答'}`;
+    return `
     <div class="test-step-row">
-      <button class="btn btn-sm test-run-btn" onclick="runTestStep(${i})">▶ 执行</button>
+      ${btn}
       <span class="test-step-body">
         <span class="test-step-title">${escHtml(s.title || s.action)}</span>
-        <span class="test-step-meta">${escHtml(s.action)}${s.expectCallError ? ' → 预期 CALLERROR' : s.expect ? ' → ' + escHtml(Object.entries(s.expect).map(([k,v]) => k + '=' + v).join(', ')) : ' → 记录应答'}</span>
+        <span class="test-step-meta">${meta}</span>
         <span class="test-step-result" id="step-result-${i}"></span>
       </span>
-    </div>`).join('') || '<div class="test-step-none">无步骤</div>';
+    </div>`;
+  }).join('') || '<div class="test-step-none">无步骤</div>';
 
   document.getElementById('test-panel').innerHTML = `
     <div class="test-case-head">
@@ -1431,11 +1477,12 @@ function renderTestPanel() {
       ${c.core ? '<span class="test-core">★</span>' : ''}
       <span class="test-prio ${c.priority}">${escHtml(c.priority || '')}</span>
       <span style="flex:1;"></span>
+      <button class="btn btn-sm btn-primary" id="btn-run-case" onclick="runWholeCase()" title="执行前置 + 全部步骤 + 清理">▶ 执行</button>
       <button class="btn btn-sm" onclick="runTestCleanup()" title="执行清理步骤，恢复现场">🧹 恢复现场</button>
     </div>
     ${c.precondition ? `<div class="test-pre">前置条件：${escHtml(c.precondition)}</div>` : ''}
     <div class="test-section">
-      <div class="test-section-title">前置步骤（自动执行）</div>
+      <div class="test-section-title">前置步骤（点「▶ 执行」时运行）</div>
       ${setupRows}
     </div>
     <div class="test-section">
@@ -1519,33 +1566,139 @@ async function runTestStep(i) {
   const el = document.getElementById('step-result-' + i);
   if (el) { el.className = 'test-step-result running'; el.textContent = '执行中…'; }
   try {
-    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/step`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({caseId: currentCase.id, index: i})
-    });
-    const r = await res.json();
-    if (!el) return;
-    if (r.error) {
-      el.className = 'test-step-result fail';
-      el.textContent = '✗ ' + r.error;
-      recordStepResult(i, false);
+    const r = await runStepAsync(currentCase.id, i);
+    if (r.needsInput) {
+      openInputModal({
+        caseId: r.needsInput.caseId, stepIndex: r.needsInput.stepIndex,
+        title: r.needsInput.title, message: r.needsInput.message, fields: r.needsInput.fields,
+        renderManual: (result) => renderStepOutcome(i, result),
+        onDone: () => {}
+      });
       return;
     }
-    const mark = r.ok === true ? '✓ ' : r.ok === false ? '✗ ' : '• ';
-    const speed = r.elapsedMs != null ? ` (${r.elapsedMs}ms)` : '';
-    let html = escHtml(mark + (r.detail || '') + speed);
-    (r.assertions || []).forEach(a => {
-      const cls = a.ok === true ? 'ok' : a.ok === false ? 'fail' : 'na';
-      const am = a.ok === true ? '✓ ' : a.ok === false ? '✗ ' : '• ';
-      html += `<div class="test-assert ${cls}">${escHtml(am + a.detail)}</div>`;
-    });
-    el.className = 'test-step-result ' + (r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'na');
-    el.innerHTML = html;
-    recordStepResult(i, r.ok);
+    renderStepOutcome(i, r);
   } catch (e) {
     if (el) { el.className = 'test-step-result fail'; el.textContent = '✗ 请求失败'; }
     recordStepResult(i, false);
   }
+}
+
+async function postJSON(path, body) {
+  const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}${path}`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+  });
+  return res.json();
+}
+
+// 异步执行单个步骤（后台任务 + 轮询，避免 60s 级长请求被浏览器中断）
+async function runStepAsync(caseId, index) {
+  const d = await postJSON('/test/step', {caseId, index, async: true});
+  if (!d.ok) return d;
+  const jobId = d.jobId;
+  for (let i = 0; i < 300; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    let j;
+    try {
+      j = await (await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/job/${jobId}`)).json();
+    } catch (e) { continue; }
+    if (j.error) return {error: j.error};
+    if (!j.running) return j.result || {error: '无结果'};
+  }
+  return {error: '步骤执行超时'};
+}
+
+function renderStepOutcome(i, r) {
+  const el = document.getElementById('step-result-' + i);
+  if (!el) return;
+  if (r.error) {
+    el.className = 'test-step-result fail';
+    el.textContent = '✗ ' + r.error;
+    recordStepResult(i, false);
+    return;
+  }
+  const mark = r.ok === true ? '✓ ' : r.ok === false ? '✗ ' : '• ';
+  const speed = r.elapsedMs != null ? ` (${r.elapsedMs}ms)` : '';
+  let html = escHtml(mark + (r.detail || '') + speed);
+  (r.assertions || []).forEach(a => {
+    const cls = a.ok === true ? 'ok' : a.ok === false ? 'fail' : 'na';
+    const am = a.ok === true ? '✓ ' : a.ok === false ? '✗ ' : '• ';
+    html += `<div class="test-assert ${cls}">${escHtml(am + a.detail)}</div>`;
+  });
+  el.className = 'test-step-result ' + (r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'na');
+  el.innerHTML = html;
+  recordStepResult(i, r.ok);
+}
+
+// 执行整条用例：前置 → 全部步骤（含录入）→ 清理
+let caseRunning = false;
+async function runWholeCase() {
+  if (!currentCase || caseRunning) return;
+  const c = currentCase;
+  const id = c.id;
+  caseRunning = true;
+  const btn = document.getElementById('btn-run-case');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ 执行中…'; }
+  const post = (path, body) => postJSON(path, body);
+  try {
+    stepResults[id] = {};
+    (c.steps || []).forEach((_, i) => {
+      const el = document.getElementById('step-result-' + i);
+      if (el) { el.className = 'test-step-result'; el.textContent = ''; }
+    });
+    (c.setup || []).forEach((_, i) => setSetupState(i, 'pending', ''));
+
+    // 前置
+    if ((c.setup || []).length) {
+      const d = await post('/test/setup', {caseId: id});
+      if (d.error) { showCaseWarn(d.error); return; }
+      (c.setup || []).forEach((_, i) => {
+        const r = (d.results || []).find(x => x.index === i);
+        if (r) setSetupState(i, r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'record', r.error || r.detail || '');
+        else setSetupState(i, 'pending', '');
+      });
+      if (!d.ok) { showCaseWarn('⚠ 前置失败，用例已终止'); return; }
+    }
+
+    // 步骤（逐条异步执行，遇到 Prompt 等待录入）
+    const steps = c.steps || [];
+    for (let i = 0; i < steps.length; i++) {
+      const el = document.getElementById('step-result-' + i);
+      if (el) { el.className = 'test-step-result running'; el.textContent = '执行中…'; }
+      const r = await runStepAsync(id, i);
+      if (r.needsInput) {
+        await new Promise(resolve => openInputModal({
+          caseId: r.needsInput.caseId, stepIndex: r.needsInput.stepIndex,
+          title: r.needsInput.title, message: r.needsInput.message, fields: r.needsInput.fields,
+          renderManual: (result) => renderStepOutcome(i, result),
+          onDone: (result) => {
+            if (!result) renderStepOutcome(i, {action: 'Prompt', ok: null, detail: '已取消录入'});
+            resolve();
+          }
+        }));
+      } else {
+        renderStepOutcome(i, r);
+      }
+    }
+
+    // 清理
+    await post('/test/cleanup', {caseId: id}).catch(() => {});
+  } catch (e) {
+    showCaseWarn('⚠ 执行中断: ' + e);
+  } finally {
+    caseRunning = false;
+    if (btn) { btn.disabled = false; btn.textContent = '▶ 执行'; }
+  }
+}
+
+function showCaseWarn(text) {
+  const panel = document.getElementById('test-panel');
+  if (!panel) return;
+  const old = panel.querySelector('.test-warn');
+  if (old) old.remove();
+  const warn = document.createElement('div');
+  warn.className = 'test-warn';
+  warn.textContent = text;
+  panel.insertBefore(warn, panel.querySelector('.test-section'));
 }
 
 function recordStepResult(i, ok) {
@@ -1621,6 +1774,7 @@ function onTestMessage(m) {
 }
 
 function appendTestLog(m) {
+  if ((m.seq || 0) <= testLogSinceSeq) return;   // 打开用例前的旧报文不展示
   if (testLogEntries.some(x => x.seq === m.seq)) return;
   testLogEntries.push(m);
   testLogEntries.sort((a, b) => a.seq - b.seq);
@@ -1662,6 +1816,8 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 
 // ========== 批量执行 ==========
 let batchTimer = null;
+let lastBatchCurrent = null;
+let lastPromptKey = null;
 
 async function startBatch() {
   const ids = [...document.querySelectorAll('.test-case-check:checked')].map(b => b.id.replace('chk-', ''));
@@ -1707,28 +1863,79 @@ async function clearResults() {
 }
 
 function pollBatch() {
-  if (batchTimer) { clearInterval(batchTimer); batchTimer = null; }
+  if (batchTimer) { clearTimeout(batchTimer); batchTimer = null; }
   const tick = async () => {
+    batchTimer = null;
+    let running = false;
     try {
       const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/batch-status`);
       const d = await res.json();
       renderBatchStatus(d);
-      if (!d.running) { clearInterval(batchTimer); batchTimer = null; }
+      running = !!d.running;
     } catch (e) {
-      clearInterval(batchTimer); batchTimer = null;
+      running = false;
     }
+    if (running) batchTimer = setTimeout(tick, 1500);
   };
   tick();
-  batchTimer = setInterval(tick, 1500);
 }
 
 function renderBatchStatus(d) {
   const st = document.getElementById('test-batch-status');
   if (st) {
     if (d.running) st.textContent = `运行中 ${d.done}/${d.total}（${d.current}）`;
+    else if (d.aborted) st.textContent = `已终止（完成 ${d.done}/${d.total}）`;
     else if (d.total) st.textContent = `已完成 ${d.done}/${d.total}`;
     else st.textContent = '';
   }
+
+  // 自动跳转到正在执行的用例（只看不跑前置）
+  if (d.running && d.current && d.current !== lastBatchCurrent) {
+    lastBatchCurrent = d.current;
+    expandModuleForCase(d.current);
+    selectTestCase(d.current, true);
+  }
+  if (!d.running) lastBatchCurrent = null;
+
+  // 同步当前用例的面板进度（前置 ✓/✗、步骤结果）
+  if (d.live && currentCase && d.live.caseId === currentCase.id) {
+    (d.live.setup || []).forEach(r => {
+      setSetupState(r.index, r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'record',
+                    r.error || r.detail || '');
+    });
+    const m = stepResults[currentCase.id] || (stepResults[currentCase.id] = {});
+    (d.live.steps || []).forEach(r => {
+      m[r.index] = r.ok;
+      const el = document.getElementById('step-result-' + r.index);
+      if (!el) return;
+      const mark = r.ok === true ? '✓ ' : r.ok === false ? '✗ ' : '• ';
+      let txt = mark + (r.error || r.detail || '');
+      if (r.elapsedMs != null) txt += ` (${r.elapsedMs}ms)`;
+      if (r.assertions && r.assertions.length) {
+        txt += '；' + r.assertions.map(a => (a.ok === true ? '✓' : a.ok === false ? '✗' : '•') + ' ' + a.detail).join('；');
+      }
+      el.className = 'test-step-result ' + (r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'na');
+      el.textContent = txt;
+    });
+    refreshAutoJudge();
+  }
+
+  // 实桩录入弹窗（批量模式遇到 Prompt 步骤）：先切回 Testing 页再弹，避免盖在 Logs 上
+  const ai = d.awaitInput;
+  if (ai) {
+    const key = ai.caseId + '#' + ai.stepIndex;
+    if (key !== lastPromptKey) {
+      lastPromptKey = key;
+      activateTestingTab();
+      openInputModal({
+        caseId: ai.caseId, stepIndex: ai.stepIndex,
+        title: ai.title, message: ai.message, fields: ai.fields
+      });
+    }
+  } else {
+    lastPromptKey = null;
+  }
+
   const map = {pass: '✓', fail: '✗', manual: '?', blocked: '✘', error: '!'};
   Object.entries(d.results || {}).forEach(([cid, r]) => {
     const b = document.getElementById('badge-' + cid);
@@ -1736,6 +1943,93 @@ function renderBatchStatus(d) {
       b.textContent = map[r.status] || '';
       b.className = 'test-badge ' + r.status;
       b.title = '结论: ' + r.status + (r.failed ? `（${r.failed} 步未通过）` : '');
+    }
+  });
+}
+
+function expandModuleForCase(caseId) {
+  const row = document.getElementById('tc-' + caseId);
+  if (!row) return;
+  const list = row.closest('.test-case-list');
+  if (list && list.style.display === 'none') {
+    const mi = Number(list.id.replace('test-mod-', ''));
+    toggleTestModule(mi, true);
+  }
+}
+
+function activateTestingTab() {
+  const btn = document.querySelector('.tab-btn[data-tab="testing"]');
+  if (btn && !btn.classList.contains('active')) btn.click();
+}
+
+// ========== 实桩数据录入（内嵌面板，位于 Testing 页顶部） ==========
+let inputModalCtx = null;
+
+function openInputModal(ctx) {
+  inputModalCtx = ctx;
+  const el = document.getElementById('test-prompt');
+  if (!el) return;
+  const fields = ctx.fields || [];
+  el.innerHTML = `
+    <div class="test-prompt-title">✎ ${escHtml(ctx.title || '实桩数据录入')}</div>
+    <div class="test-prompt-msg">${escHtml(ctx.message || '请根据桩上实际显示录入数据')}</div>
+    <div class="test-prompt-fields">
+      ${fields.map(f => `<label>${escHtml(f.label || f.name)}</label>
+        <input id="input-f-${escHtml(f.name)}" type="${f.type === 'number' ? 'number' : 'text'}">`).join('')}
+    </div>
+    <div class="test-prompt-actions">
+      <button class="btn btn-sm" onclick="closeInputModal()">取消</button>
+      <button class="btn btn-sm btn-success" onclick="submitInputModal()">提交</button>
+    </div>`;
+  el.style.display = 'block';
+  el.scrollIntoView({block: 'nearest'});
+}
+
+function closeInputModal() {
+  const el = document.getElementById('test-prompt');
+  if (el) { el.style.display = 'none'; el.innerHTML = ''; }
+  if (inputModalCtx && typeof inputModalCtx.onDone === 'function') inputModalCtx.onDone(null);
+  inputModalCtx = null;
+}
+
+async function submitInputModal() {
+  if (!inputModalCtx) return;
+  const ctx = inputModalCtx;
+  const values = {};
+  (ctx.fields || []).forEach(f => {
+    const el = document.getElementById('input-f-' + f.name);
+    if (el) values[f.name] = el.value;
+  });
+  let result = null;
+  try {
+    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/input`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({caseId: ctx.caseId, stepIndex: ctx.stepIndex, values})
+    });
+    const d = await res.json();
+    result = d.result || null;
+    if (d.result && typeof ctx.renderManual === 'function') ctx.renderManual(d.result);
+  } catch (e) { /* 静默 */ }
+  const el = document.getElementById('test-prompt');
+  if (el) { el.style.display = 'none'; el.innerHTML = ''; }
+  inputModalCtx = null;
+  if (typeof ctx.onDone === 'function') ctx.onDone(result);
+}
+
+function promptStepInput(i) {
+  if (!currentCase) return;
+  const s = currentCase.steps[i];
+  if (!s) return;
+  const icfg = s.input || {};
+  openInputModal({
+    caseId: currentCase.id, stepIndex: i,
+    title: s.title || '实桩数据录入',
+    message: icfg.message || '请根据桩上实际显示录入数据',
+    fields: icfg.fields || [{name: 'value', label: '实测值'}],
+    renderManual: (result) => {
+      const el = document.getElementById('step-result-' + i);
+      if (el) { el.className = 'test-step-result na'; el.textContent = '• ' + (result.detail || '已录入'); }
+      recordStepResult(i, null);
     }
   });
 }

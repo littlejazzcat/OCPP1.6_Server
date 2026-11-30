@@ -700,11 +700,19 @@ async def api_test_setup(charge_box_id: str, body: dict = Body(...)):
 
 @app.post("/api/charge-points/{charge_box_id}/test/step")
 async def api_test_step(charge_box_id: str, body: dict = Body(...)):
-    """执行单个测试步骤"""
+    """执行单个测试步骤；body.async=true 时后台执行，返回 jobId"""
     cp = _require_online_cp(charge_box_id)
     case_id = body.get("caseId", "")
     index = int(body.get("index", 0))
+    if body.get("async"):
+        return test_runner.start_step_job(cp, case_id, index)
     return await test_runner.run_step(cp, case_id, index)
+
+
+@app.get("/api/charge-points/{charge_box_id}/test/job/{job_id}")
+async def api_test_job(charge_box_id: str, job_id: str):
+    """查询异步步骤任务结果"""
+    return test_runner.get_step_job(charge_box_id, job_id)
 
 
 @app.post("/api/charge-points/{charge_box_id}/test/cleanup")
@@ -739,6 +747,17 @@ async def api_test_batch_status(charge_box_id: str):
 async def api_test_batch_clear(charge_box_id: str):
     """清除批量结果"""
     return test_runner.clear_batch(charge_box_id)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/input")
+async def api_test_input(charge_box_id: str, body: dict = Body(...)):
+    """提交实桩录入数据（Prompt 步骤）"""
+    return test_runner.submit_input(
+        charge_box_id,
+        body.get("caseId", ""),
+        int(body.get("stepIndex", 0)),
+        body.get("values") or {},
+    )
 
 
 @app.get("/api/charge-points/{charge_box_id}/test/export")

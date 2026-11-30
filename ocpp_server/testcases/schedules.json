@@ -1086,6 +1086,20 @@
             "status": "Accepted"
           },
           "timeout": 10
+        },
+        {
+          "title": "断网期间功率是否仍受限",
+          "action": "Prompt",
+          "input": {
+            "message": "断开桩的网络，观察功率是否仍受 8000W 限制（填 1 表示是，填 0 表示否）",
+            "fields": [
+              {
+                "name": "limited_offline",
+                "label": "断网后是否仍限 8000W（1=是，0=否）",
+                "type": "number"
+              }
+            ]
+          }
         }
       ],
       "expectNote": "随后手动断网，观察功率是否仍受 8000 限制（§3.13.6）",
