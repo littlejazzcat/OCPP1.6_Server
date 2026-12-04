@@ -89,7 +89,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 10000
           },
           "timeout": 10
         },
@@ -105,6 +106,10 @@
                 "type": "number"
               }
             ]
+          },
+          "expectInput": {
+            "field": "limit_after_reboot_kw",
+            "eq": 10
           }
         }
       ],
@@ -122,7 +127,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "断电重启后已下发的曲线应依然存在并生效。 / Profiles survive a power cycle and stay effective."
     },
     {
       "id": "REG-02",
@@ -239,7 +245,9 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "A/B 两枪各自下发的曲线互不影响。 / Per-connector profiles are isolated."
     },
     {
       "id": "REG-03",
@@ -325,7 +333,9 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "清除曲线后功率应恢复为默认（不锁死在旧限值）。 / Power returns to default after clearing profiles."
     },
     {
       "id": "REG-04",
@@ -429,14 +439,16 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "有预约存在时曲线的下发与生效不受影响。 / Profiles work normally with an active reservation."
     },
     {
       "id": "REG-102",
       "title": "RemoteStart with profile",
       "priority": "P1",
       "core": false,
-      "precondition": "A 枪空闲",
+      "precondition": "A 枪空闲（步骤中 RemoteStart 启动充电）",
       "setup": [
         {
           "title": "清空",
@@ -476,7 +488,15 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true,
+          "expectFind": {
+            "window": 120,
+            "action": "StartTransaction",
+            "match": {
+              "id_tag": "TAG0001"
+            }
+          }
         },
         {
           "title": "启动后查组合曲线（应为 6000）",
@@ -487,7 +507,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 6000
           },
           "timeout": 10
         },
@@ -516,6 +537,21 @@
             }
           },
           "expect": {},
+          "timeout": 10,
+          "expectAny": true
+        },
+        {
+          "title": "复核替换后的组合曲线（应为 7000）",
+          "action": "GetCompositeSchedule",
+          "payload": {
+            "connectorId": 1,
+            "duration": 600,
+            "chargingRateUnit": "W"
+          },
+          "expect": {
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 7000
+          },
           "timeout": 10
         }
       ],
@@ -533,7 +569,9 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "RemoteStartTransaction 携带 chargingProfile 应下发并生效。 / RemoteStart with a chargingProfile is applied."
     },
     {
       "id": "REG-103",
@@ -568,12 +606,15 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "规范要求 MUST 为 TxProfile；记录设备忽略/拒绝行为",
       "basis": "§5.16.2",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "RemoteStart 携带错误 purpose 的曲线应被拒绝或忽略。 / Wrong purpose in RemoteStart profile is rejected or ignored."
     }
   ],
   "group": "Regression"

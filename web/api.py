@@ -649,7 +649,12 @@ del "%~f0" >nul 2>&1
 
 # ---------- 防火墙检测与放行 ----------
 
-_checked_ports = lambda: [settings.web_port, settings.ws_port]  # noqa: E731
+_tls_enabled = lambda: (settings.tls_mode or "auto").strip().lower() not in (  # noqa: E731
+    "0", "off", "false", "no", "disable", "disabled")
+
+_checked_ports = lambda: ([settings.web_port, settings.ws_port] +  # noqa: E731
+                           ([settings.ws_tls_port] if _tls_enabled() and settings.ws_tls_port
+                            and settings.ws_tls_port != settings.ws_port else []))
 
 
 @app.get("/api/netcheck")
@@ -715,6 +720,15 @@ async def api_test_job(charge_box_id: str, job_id: str):
     return test_runner.get_step_job(charge_box_id, job_id)
 
 
+@app.get("/api/charge-points/{charge_box_id}/test/result/{case_id}")
+async def api_test_case_result(charge_box_id: str, case_id: str):
+    """已执行用例的结果（用于切换用例后回显，直到清除测试结果）"""
+    result = test_runner.get_case_result(charge_box_id, case_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="该用例暂无执行结果")
+    return result
+
+
 @app.post("/api/charge-points/{charge_box_id}/test/cleanup")
 async def api_test_cleanup(charge_box_id: str, body: dict = Body(...)):
     """执行用例清理步骤，恢复现场"""
@@ -757,6 +771,16 @@ async def api_test_input(charge_box_id: str, body: dict = Body(...)):
         body.get("caseId", ""),
         int(body.get("stepIndex", 0)),
         body.get("values") or {},
+    )
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/batch-confirm")
+async def api_test_batch_confirm(charge_box_id: str, body: dict = Body(...)):
+    """批跑运行到需确认用例时：确认继续 / 取消跳过"""
+    return test_runner.batch_confirm(
+        charge_box_id,
+        body.get("caseId", ""),
+        bool(body.get("ok")),
     )
 
 

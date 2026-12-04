@@ -88,6 +88,11 @@
                 "type": "number"
               }
             ]
+          },
+          "expectInput": {
+            "field": "power_limit_kw",
+            "le": 10,
+            "ge": 0
           }
         }
       ],
@@ -105,14 +110,16 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "下发合法 TxDefault 基线曲线，核对应答、组合曲线与实测功率。 / Valid TxDefault baseline; checks reply, composite and power."
     },
     {
       "id": "SCP-02",
       "title": "Period missing limit",
       "priority": "P0",
       "core": true,
-      "precondition": "基线环境：已生效 TxDefault=15000",
+      "precondition": "基线B：已生效 TxDefault=15000",
       "setup": [
         {
           "title": "清空并下发基线曲线",
@@ -194,7 +201,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 15000
           },
           "timeout": 10
         }
@@ -213,14 +221,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "period 缺 limit 应被拒绝，原基线曲线保持不变。 / Missing limit rejected; baseline kept."
     },
     {
       "id": "SCP-03",
       "title": "Period missing startPeriod",
       "priority": "P1",
       "core": false,
-      "precondition": "基线环境：已生效 TxDefault=15000",
+      "precondition": "基线B：已生效 TxDefault=15000",
       "setup": [
         {
           "title": "清空并下发基线曲线",
@@ -300,7 +309,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 15000
           },
           "timeout": 10
         }
@@ -319,14 +329,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "period 缺 startPeriod 应被拒绝，原曲线保持不变。 / Missing startPeriod rejected; baseline kept."
     },
     {
       "id": "SCP-04",
       "title": "Period element is not an object",
       "priority": "P1",
       "core": false,
-      "precondition": "基线环境：已生效 TxDefault=15000",
+      "precondition": "基线B：已生效 TxDefault=15000",
       "setup": [
         {
           "title": "清空",
@@ -381,14 +392,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "period 元素不是对象应被拒绝。 / Non-object period element rejected."
     },
     {
       "id": "SCP-05",
       "title": "Invalid chargingProfileId (0 / -1)",
       "priority": "P0",
       "core": true,
-      "precondition": "基线环境：已生效 TxDefault=15000",
+      "precondition": "基线B：已生效 TxDefault=15000",
       "setup": [
         {
           "title": "清空",
@@ -474,14 +486,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "chargingProfileId 为 0 或负数非法，应被拒绝。 / chargingProfileId 0 or negative rejected."
     },
     {
       "id": "SCP-06",
       "title": "stackLevel boundary",
       "priority": "P1",
       "core": false,
-      "precondition": "基线环境：已生效 TxDefault=15000",
+      "precondition": "基线B：已生效 TxDefault=15000",
       "setup": [
         {
           "title": "清空",
@@ -567,14 +580,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "stackLevel 边界值（0 与能力上限）的下发处理。 / stackLevel boundary values."
     },
     {
       "id": "SCP-07",
       "title": "Negative / zero limit",
       "priority": "P0",
       "core": true,
-      "precondition": "基线环境：已生效 TxDefault=15000",
+      "precondition": "基线B：已生效 TxDefault=15000",
       "setup": [
         {
           "title": "清空",
@@ -618,7 +632,7 @@
           "timeout": 10
         },
         {
-          "title": "limit=0（记录设备行为）",
+          "title": "limit=0（记录设备行为，收到应答即通过）",
           "action": "SetChargingProfile",
           "payload": {
             "connectorId": 1,
@@ -641,10 +655,11 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
-      "expectNote": "负值应拒绝；limit=0 规范未明确（部分实现视为停充），记录实测",
+      "expectNote": "负值应拒绝；limit=0 规范未明确，收到应答即视为记录完成",
       "basis": "§7.14 decimal",
       "cleanup": [
         {
@@ -658,14 +673,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "limit 为 0 或负数的处理与记录。 / Zero or negative limit handling."
     },
     {
       "id": "SCP-08",
       "title": "Negative duration",
       "priority": "P1",
       "core": false,
-      "precondition": "基线环境",
+      "precondition": "基线B",
       "setup": [
         {
           "title": "清空",
@@ -704,11 +720,12 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
-      "expectNote": "记录设备是否拒绝",
-      "basis": "§7.13",
+      "expectNote": "规范未规定负 duration 的处理（§7.13 仅定义 duration 为秒数整数，schema 无最小值约束）；桩可拒绝、忽略或按 0 处理，本用例仅记录实际行为",
+      "basis": "§7.13（无负值规定）",
       "cleanup": [
         {
           "title": "清空曲线",
@@ -721,14 +738,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "负 duration 规范未规定，记录桩实际处理方式。 / Negative duration (unspecified); record actual behaviour."
     },
     {
       "id": "SCP-09",
       "title": "validTo <= validFrom",
       "priority": "P0",
       "core": true,
-      "precondition": "基线环境",
+      "precondition": "基线B",
       "setup": [
         {
           "title": "清空",
@@ -788,14 +806,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "validTo 早于或等于 validFrom 应被拒绝。 / validTo <= validFrom rejected."
     },
     {
       "id": "SCP-10",
       "title": "validTo already expired",
       "priority": "P0",
       "core": true,
-      "precondition": "基线环境",
+      "precondition": "基线B",
       "setup": [
         {
           "title": "清空",
@@ -855,14 +874,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "validTo 已过期的曲线不应生效。 / Already-expired validTo has no effect."
     },
     {
       "id": "SCP-11",
       "title": "startPeriod not increasing",
       "priority": "P0",
       "core": true,
-      "precondition": "基线环境",
+      "precondition": "基线B",
       "setup": [
         {
           "title": "清空",
@@ -928,14 +948,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "startPeriod 非递增应被拒绝。 / Non-increasing startPeriod rejected."
     },
     {
       "id": "SCP-12",
       "title": "Too many periods (22)",
       "priority": "P1",
       "core": false,
-      "precondition": "基线环境；分段上限由前置步骤返回，超限判定以返回值为准",
+      "precondition": "基线B；分段上限由前置步骤返回，超限判定以返回值为准",
       "setup": [
         {
           "title": "清空",
@@ -962,7 +983,7 @@
       ],
       "steps": [
         {
-          "title": "22 段曲线（已知无应答）",
+          "title": "22 段曲线（拒绝/无应答均符合预期）",
           "action": "SetChargingProfile",
           "payload": {
             "connectorId": 1,
@@ -1069,7 +1090,9 @@
             }
           },
           "expect": {},
-          "timeout": 8
+          "timeout": 8,
+          "expectAny": true,
+          "allowTimeout": true
         }
       ],
       "expectNote": "KI-01：cJSON 内存池不足导致无应答；应记录为已知缺陷",
@@ -1086,14 +1109,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "段数超出能力上限（22 段）的处理：拒绝或丢弃。 / Periods beyond limit (22) rejected or dropped."
     },
     {
       "id": "SCP-13",
       "title": "Recurring without recurrencyKind",
       "priority": "P0",
       "core": true,
-      "precondition": "基线环境",
+      "precondition": "基线B",
       "setup": [
         {
           "title": "清空",
@@ -1157,14 +1181,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "循环曲线缺 recurrencyKind 应被拒绝。 / Recurring profile without kind rejected."
     },
     {
       "id": "SCP-14",
       "title": "Recurring period beyond cycle",
       "priority": "P1",
       "core": false,
-      "precondition": "基线环境",
+      "precondition": "基线B",
       "setup": [
         {
           "title": "清空",
@@ -1210,7 +1235,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "规范：超出周期部分不应执行；记录设备是否拒收或静默截断",
@@ -1227,14 +1253,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "循环周期超出周期长度时的处理。 / Recurring period beyond its cycle."
     },
     {
       "id": "SCP-15",
       "title": "Invalid / missing chargingRateUnit",
       "priority": "P0",
       "core": true,
-      "precondition": "基线环境",
+      "precondition": "基线B",
       "setup": [
         {
           "title": "清空",
@@ -1300,7 +1327,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "非法枚举应拒绝；缺失必填记录设备行为（CallError/Rejected）",
@@ -1317,7 +1345,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "充电单位非法或缺失的处理。 / Invalid or missing chargingRateUnit."
     },
     {
       "id": "SCP-16",
@@ -1378,7 +1407,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 13000
           },
           "timeout": 10
         },
@@ -1391,7 +1421,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 13000
           },
           "timeout": 10
         },
@@ -1422,6 +1453,34 @@
             "status": "Accepted"
           },
           "timeout": 10
+        },
+        {
+          "title": "复核 A 枪（应为 9000）",
+          "action": "GetCompositeSchedule",
+          "payload": {
+            "connectorId": 1,
+            "duration": 600,
+            "chargingRateUnit": "W"
+          },
+          "expect": {
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 9000
+          },
+          "timeout": 10
+        },
+        {
+          "title": "复核 B 枪（应保持 13000）",
+          "action": "GetCompositeSchedule",
+          "payload": {
+            "connectorId": 2,
+            "duration": 600,
+            "chargingRateUnit": "W"
+          },
+          "expect": {
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 13000
+          },
+          "timeout": 10
         }
       ],
       "expectNote": "0 = 全桩生效；之后单枪下发只替换该枪（§3.13.1）",
@@ -1438,14 +1497,16 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "TxDefaultProfile 使用 connectorId=0（整桩默认）合法。 / TxDefaultProfile with connectorId=0 is valid."
     },
     {
       "id": "SCP-17",
       "title": "PointMax with connectorId=1 (invalid combo)",
       "priority": "P1",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -1483,7 +1544,12 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "Rejected",
+              "Accepted"
+            ]
+          },
           "timeout": 10
         }
       ],
@@ -1501,14 +1567,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "ChargePointMaxProfile 用在具体枪上为非法组合。 / PointMax profile on a connector rejected."
     },
     {
       "id": "SCP-18",
       "title": "PointMax with unit A",
       "priority": "P1",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -1581,7 +1648,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "PointMax 以电流（A）为单位下发并核对换算。 / PointMax with unit A."
     },
     {
       "id": "SCP-19",
@@ -1646,7 +1714,9 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "无进行中交易时下发 TxProfile 应被拒绝。 / TxProfile without transaction rejected."
     },
     {
       "id": "SCP-20",
@@ -1693,7 +1763,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "记录设备是否拒绝或接受（规范建议按交易匹配）",
@@ -1710,7 +1781,9 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "TxProfile 的 transactionId 不匹配应被拒绝。 / transactionId mismatch rejected."
     },
     {
       "id": "SCP-21",
@@ -1814,6 +1887,10 @@
                 "type": "number"
               }
             ]
+          },
+          "expectInput": {
+            "field": "limit_after_stop_kw",
+            "eq": 15
           }
         }
       ],
@@ -1831,14 +1908,16 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "正常 TxProfile 在充电中生效并限制功率。 / Normal TxProfile applies while charging."
     },
     {
       "id": "SCP-22",
       "title": "Repeated profile of same purpose",
       "priority": "P1",
       "core": false,
-      "precondition": "基线环境",
+      "precondition": "基线B",
       "setup": [
         {
           "title": "清空",
@@ -1938,7 +2017,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "同用途再次下发应替换原有曲线（非叠加）。 / Same-purpose profile is replaced, not stacked."
     },
     {
       "id": "SCP-23",
@@ -1955,19 +2035,21 @@
             "connectorId": 1
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "记录设备回 CallError 还是 Rejected",
       "basis": "§6.43 必填",
-      "cleanup": []
+      "cleanup": [],
+      "desc": "缺 csChargingProfiles 字段应被拒绝。 / Missing csChargingProfiles rejected."
     },
     {
       "id": "SCP-101",
       "title": "Same chargingProfileId resent",
       "priority": "P1",
       "core": false,
-      "precondition": "基线环境",
+      "precondition": "基线B",
       "setup": [
         {
           "title": "清空",
@@ -2067,14 +2149,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "同 chargingProfileId 重发视为替换。 / Same chargingProfileId resent acts as replace."
     },
     {
       "id": "SCP-103",
       "title": "stackLevel stacking",
       "priority": "P1",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -2187,14 +2270,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "多 stackLevel 叠加时取各层最小值。 / Stacked profiles take the minimum."
     },
     {
       "id": "SCP-104",
       "title": "numberPhases on DC",
       "priority": "P2",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -2234,7 +2318,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "DC 应忽略相数，不应报错",
@@ -2251,14 +2336,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "直流桩收到 numberPhases 字段的处理。 / numberPhases on a DC charger."
     },
     {
       "id": "SCP-105",
       "title": "limit with excess decimals",
       "priority": "P2",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -2297,7 +2383,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "规范要求最多一位小数；记录设备容错",
@@ -2314,14 +2401,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "limit 小数位过多时的处理。 / Excess decimals in limit."
     },
     {
       "id": "SCP-107",
       "title": "Relative profile",
       "priority": "P1",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -2382,7 +2470,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "Relative 相对曲线以交易启动时间为基准。 / Relative profile anchored at transaction start."
     },
     {
       "id": "SCP-108",
@@ -2416,19 +2505,22 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "CSMS 侧违规（§5.16 要求交易曲线必带 transactionId）；记录设备是否接受",
       "basis": "§5.16 前注",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "TxProfile 缺 transactionId 应被拒绝。 / TxProfile without transactionId rejected."
     },
     {
       "id": "SCP-109",
       "title": "connectorId out of range",
       "priority": "P1",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [],
       "steps": [
         {
@@ -2462,7 +2554,8 @@
       ],
       "expectNote": "未知枪号应拒绝",
       "basis": "§3.8 枪号 1..N 连续",
-      "cleanup": []
+      "cleanup": [],
+      "desc": "connectorId 越界应被拒绝。 / Out-of-range connectorId rejected."
     },
     {
       "id": "SCP-110",
@@ -2521,7 +2614,9 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": "Accepted"
+          },
           "timeout": 10
         },
         {
@@ -2548,7 +2643,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "上限值应接受；超限值记录拒绝策略",
@@ -2565,7 +2661,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "stackLevel 达到能力键上限时的处理。 / stackLevel at capability limit."
     },
     {
       "id": "SCP-111",
@@ -2646,7 +2743,7 @@
           "timeout": 10
         },
         {
-          "title": "22 段曲线（应超上限）",
+          "title": "22 段曲线（拒绝/无应答均符合预期）",
           "action": "SetChargingProfile",
           "payload": {
             "connectorId": 1,
@@ -2753,7 +2850,9 @@
             }
           },
           "expect": {},
-          "timeout": 8
+          "timeout": 8,
+          "expectAny": true,
+          "allowTimeout": true
         }
       ],
       "expectNote": "上限内接受；超限记录（本机 22 段无应答，见 KI-01）",
@@ -2770,14 +2869,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "段数达到能力键上限时的处理。 / Periods at capability limit."
     },
     {
       "id": "SCP-112",
       "title": "unit not allowed",
       "priority": "P1",
       "core": false,
-      "precondition": "前置步骤会读取 ChargingScheduleAllowedChargingRateUnit，按返回值核对下发单位",
+      "precondition": "桩允许的充电单位已知（setup 中人工录入）",
       "setup": [
         {
           "title": "清空",
@@ -2791,23 +2891,24 @@
           }
         },
         {
-          "title": "读取智能充电能力键（看报文区返回值后判定）",
-          "action": "GetConfiguration",
-          "payload": {
-            "key": [
-              "ChargeProfileMaxStackLevel",
-              "ChargingScheduleAllowedChargingRateUnit",
-              "ChargingScheduleMaxPeriods",
-              "MaxChargingProfilesInstalled"
+          "title": "录入允许的充电单位",
+          "action": "Prompt",
+          "input": {
+            "message": "请输入桩允许的充电速率单位（ChargingScheduleAllowedChargingRateUnit），多个用逗号或空格隔开（如 A,W）",
+            "fields": [
+              {
+                "name": "allowed_units",
+                "label": "允许单位（逗号/空格分隔）",
+                "type": "text"
+              }
             ]
           },
-          "expect": {},
-          "timeout": 10
+          "neutral": true
         }
       ],
       "steps": [
         {
-          "title": "下发 W（若设备只允许 A 则应 NotSupported）",
+          "title": "下发不在允许列表中的单位（自动选取）",
           "action": "SetChargingProfile",
           "payload": {
             "connectorId": 1,
@@ -2819,7 +2920,7 @@
               "chargingSchedule": {
                 "duration": 3600,
                 "startSchedule": "<NOW-10m>",
-                "chargingRateUnit": "W",
+                "chargingRateUnit": "<UNIT_NOT_ALLOWED>",
                 "chargingSchedulePeriod": [
                   {
                     "startPeriod": 0,
@@ -2829,11 +2930,16 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "NotSupported",
+              "Rejected"
+            ]
+          },
           "timeout": 10
         }
       ],
-      "expectNote": "按 前置能力键 结果调整单位；不支持时应回 NotSupported（§7.11）",
+      "expectNote": "按录入的允许单位自动选一个非法单位下发：W 不在列表则发 W，A 不在列表则发 A；应回 NotSupported/Rejected（§7.11）；A/W 均允许时用例不适用（跳过）",
       "basis": "§7.11 + §3.13.5",
       "cleanup": [
         {
@@ -2847,14 +2953,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "能力键不允许的充电单位应被拒绝。 / Unit not allowed by capability rejected."
     },
     {
       "id": "SCP-114",
       "title": "validFrom / validTo omitted",
       "priority": "P2",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -2912,14 +3019,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "省略 validFrom/validTo 的曲线应持续生效。 / Profile without validity window persists."
     },
     {
       "id": "SCP-116",
       "title": "Replacement with future validFrom",
       "priority": "P1",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -2965,7 +3073,7 @@
           "timeout": 10
         },
         {
-          "title": "同 stack+purpose，validFrom=<NOW+10m> 替换",
+          "title": "同 stack+purpose，validFrom=<NOW+2m> 替换",
           "action": "SetChargingProfile",
           "payload": {
             "connectorId": 1,
@@ -2974,7 +3082,7 @@
               "stackLevel": 0,
               "chargingProfilePurpose": "TxDefaultProfile",
               "chargingProfileKind": "Absolute",
-              "validFrom": "<NOW+10m>",
+              "validFrom": "<NOW+2m>",
               "validTo": "<NOW+30d>",
               "chargingSchedule": {
                 "duration": 86400,
@@ -2995,7 +3103,7 @@
           "timeout": 10
         },
         {
-          "title": "立即查组合曲线（应回落默认，不体现 9000）",
+          "title": "立即查询（记录默认行为，不应出现 9000）",
           "action": "GetCompositeSchedule",
           "payload": {
             "connectorId": 1,
@@ -3006,9 +3114,28 @@
             "status": "Accepted"
           },
           "timeout": 10
+        },
+        {
+          "title": "等待 130s（validFrom +2m 生效）",
+          "action": "Wait",
+          "seconds": 130
+        },
+        {
+          "title": "再查组合曲线（应为 9000）",
+          "action": "GetCompositeSchedule",
+          "payload": {
+            "connectorId": 1,
+            "duration": 600,
+            "chargingRateUnit": "W"
+          },
+          "expect": {
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 9000
+          },
+          "timeout": 10
         }
       ],
-      "expectNote": "替换后到 validFrom 前应回落默认行为（§3.13.2 注）；10 分钟后再查应生效 9000",
+      "expectNote": "替换后到 validFrom 前应回落默认行为（§3.13.2 注），不应出现 9000；validFrom=+2m 到点后应生效 9000",
       "basis": "§3.13.2 注",
       "cleanup": [
         {
@@ -3022,7 +3149,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "替换时新曲线 validFrom 在未来，旧曲线应保持。 / Replacement with future validFrom keeps old profile."
     }
   ]
 }

@@ -10,6 +10,28 @@
       "precondition": "A 枪空闲、未插枪、无故障、无预约",
       "setup": [
         {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
           "title": "取消残留预约 1001",
           "action": "CancelReservation",
           "payload": {
@@ -54,6 +76,10 @@
                 "type": "number"
               }
             ]
+          },
+          "expectInput": {
+            "field": "hmi_reserved",
+            "eq": 1
           }
         }
       ],
@@ -68,7 +94,9 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "正常预约（空闲枪）应回 Accepted。 / Normal reservation on an idle connector is accepted."
     },
     {
       "id": "RSV-02",
@@ -92,7 +120,9 @@
       ],
       "expectNote": "必填缺失应回 CallError（OccurenceConstraintViolation）",
       "basis": "§6.37",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "缺必填 connectorId 应拒绝。 / Missing connectorId is rejected."
     },
     {
       "id": "RSV-03",
@@ -116,7 +146,9 @@
       ],
       "expectNote": "必填缺失应回 CallError",
       "basis": "§6.37",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "缺必填 expiryDate 应拒绝。 / Missing expiryDate is rejected."
     },
     {
       "id": "RSV-04",
@@ -140,7 +172,9 @@
       ],
       "expectNote": "必填缺失应回 CallError",
       "basis": "§6.37",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "缺必填 idTag 应拒绝。 / Missing idTag is rejected."
     },
     {
       "id": "RSV-05",
@@ -164,7 +198,9 @@
       ],
       "expectNote": "必填缺失应回 CallError",
       "basis": "§6.37",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "缺必填 reservationId 应拒绝。 / Missing reservationId is rejected."
     },
     {
       "id": "RSV-06",
@@ -189,7 +225,9 @@
       ],
       "expectNote": "类型错误应回 CallError",
       "basis": "schema 类型",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "connectorId 类型错误应拒绝。 / Wrong type for connectorId is rejected."
     },
     {
       "id": "RSV-07",
@@ -214,7 +252,9 @@
       ],
       "expectNote": "非 ISO 8601 应回 CallError",
       "basis": "§3.15",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "到期时间格式非法应拒绝。 / Invalid expiryDate format is rejected."
     },
     {
       "id": "RSV-08",
@@ -241,7 +281,9 @@
       ],
       "expectNote": "过期时间应拒绝",
       "basis": "§5.13",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "到期时间已过去应拒绝。 / Past expiryDate is rejected."
     },
     {
       "id": "RSV-09",
@@ -266,15 +308,45 @@
       ],
       "expectNote": "CiString20 超长应回 CallError",
       "basis": "§7.28",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "idTag 超过 20 字符应拒绝。 / idTag longer than 20 characters is rejected."
     },
     {
       "id": "RSV-10",
       "title": "Connector unavailable",
       "priority": "P0",
       "core": true,
-      "precondition": "A 枪已置 Inoperative（ChangeAvailability）",
-      "setup": [],
+      "precondition": "A 枪空闲、未插枪、无故障（setup 自动置 Inoperative）",
+      "setup": [
+        {
+          "title": "置不可用（ChangeAvailability Inoperative）",
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "expect": {
+            "status": [
+              "Accepted",
+              "Scheduled"
+            ]
+          },
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "title": "确认桩已上报 Unavailable",
+          "action": "Wait",
+          "expectFind": {
+            "window": 30,
+            "action": "StatusNotification",
+            "match": {
+              "status": "Unavailable"
+            }
+          }
+        }
+      ],
       "steps": [
         {
           "title": "预约不可用枪",
@@ -297,11 +369,16 @@
             "connectorId": 1,
             "type": "Operative"
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "Accepted",
+              "Scheduled"
+            ]
+          },
           "timeout": 10
         }
       ],
-      "expectNote": "先判不可用再判占用",
+      "expectNote": "setup 置 Inoperative 后桩按 §5.2 SHALL 上报 StatusNotification，窗口 30s 等待 Unavailable（受 MinimumStatusDuration 影响可能延迟）；此时 ReserveNow 按 §5.13 SHALL 回 Unavailable（若同时 Faulted 则回 Faulted）",
       "basis": "§5.13",
       "cleanup": [
         {
@@ -313,7 +390,9 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "连接器置 Inoperative 后预约应被拒绝。 / Reservation on an Inoperative connector is rejected."
     },
     {
       "id": "RSV-12",
@@ -340,15 +419,50 @@
       ],
       "expectNote": "Preparing/Charging 等均判占用",
       "basis": "§5.13",
-      "cleanup": []
+      "cleanup": [],
+      "confirmPrecondition": true,
+      "desc": "插枪或充电中预约应被拒绝。 / Reservation on a plugged or charging connector is rejected."
     },
     {
       "id": "RSV-13",
       "title": "Connector already reserved",
       "priority": "P0",
       "core": true,
-      "precondition": "A 枪已有有效预约 1013",
+      "precondition": "A 枪空闲、未插枪、无故障（setup 自动清场并预约）",
       "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "title": "确认桩已回到 Available（空闲）",
+          "action": "Wait",
+          "expectFind": {
+            "window": 20,
+            "action": "StatusNotification",
+            "match": {
+              "status": "Available"
+            }
+          }
+        },
         {
           "title": "先约 1013",
           "action": "ReserveNow",
@@ -394,22 +508,57 @@
       "basis": "§5.13 原文",
       "cleanup": [
         {
-          "title": "清理 1014",
+          "title": "清理",
           "action": "CancelReservation",
           "payload": {
-            "reservationId": 1014
+            "reservationId": 1013
           },
           "expect": {}
         }
-      ]
+      ],
+      "desc": "同一枪重复预约应回 Occupied。 / Duplicate reservation returns Occupied.",
+      "confirmPrecondition": true
     },
     {
       "id": "RSV-14",
       "title": "Same reservationId on other connector (replace)",
       "priority": "P1",
       "core": false,
-      "precondition": "A 枪已预约 1014",
+      "precondition": "A 枪空闲、未插枪、无故障（setup 自动清场并预约）",
       "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "title": "确认桩已回到 Available（空闲）",
+          "action": "Wait",
+          "expectFind": {
+            "window": 20,
+            "action": "StatusNotification",
+            "match": {
+              "status": "Available"
+            }
+          }
+        },
         {
           "title": "A 枪预约 1014",
           "action": "ReserveNow",
@@ -462,15 +611,50 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "desc": "同 reservationId 在另一把枪预约，应替换原预约。 / Same reservationId on another connector replaces the old one.",
+      "confirmPrecondition": true
     },
     {
       "id": "RSV-15",
       "title": "Cancel active reservation",
       "priority": "P0",
       "core": true,
-      "precondition": "A 枪有有效预约 1016",
+      "precondition": "A 枪空闲、未插枪、无故障（setup 自动清场并预约）",
       "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "title": "确认桩已回到 Available（空闲）",
+          "action": "Wait",
+          "expectFind": {
+            "window": 20,
+            "action": "StatusNotification",
+            "match": {
+              "status": "Available"
+            }
+          }
+        },
         {
           "title": "预约 1016",
           "action": "ReserveNow",
@@ -511,7 +695,18 @@
       ],
       "expectNote": "仅有效预约返回 Accepted",
       "basis": "§5.1 / §7.5",
-      "cleanup": []
+      "cleanup": [
+        {
+          "title": "清理",
+          "action": "CancelReservation",
+          "payload": {
+            "reservationId": 1016
+          },
+          "expect": {}
+        }
+      ],
+      "desc": "取消有效预约应回 Accepted。 / Cancelling an active reservation is accepted.",
+      "confirmPrecondition": true
     },
     {
       "id": "RSV-16",
@@ -520,6 +715,28 @@
       "core": true,
       "precondition": "A 枪空闲",
       "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
         {
           "title": "预约 <NOW+2m>",
           "action": "ReserveNow",
@@ -536,7 +753,12 @@
       ],
       "steps": [
         {
-          "title": "等 2 分钟后取消（应 Rejected）",
+          "title": "等待预约到期（2 分钟 + 5s 余量）",
+          "action": "Wait",
+          "seconds": 125
+        },
+        {
+          "title": "预约到期后取消（应 Rejected）",
           "action": "CancelReservation",
           "payload": {
             "reservationId": 1017
@@ -558,6 +780,10 @@
                 "type": "number"
               }
             ]
+          },
+          "expectInput": {
+            "field": "started",
+            "eq": 1
           }
         }
       ],
@@ -572,15 +798,39 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "预约到期后自动失效，枪恢复可用。 / Reservation expires automatically and frees the connector."
     },
     {
       "id": "RSV-17",
       "title": "Startup auth for reserved connector",
       "priority": "P0",
       "core": true,
-      "precondition": "A 枪预约 TAG0001；本地鉴权卡可用",
+      "precondition": "A 枪空闲、未插枪、无故障；本地鉴权卡可用（setup 自动清场并预约）",
       "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
         {
           "title": "读取 AuthorizeRemoteTxRequests（看报文区返回值）",
           "action": "GetConfiguration",
@@ -614,35 +864,52 @@
       ],
       "steps": [
         {
-          "title": "RemoteStart TAG0001（匹配，应启动）",
+          "title": "RemoteStart TAG0001（匹配预约，应受理）",
           "action": "RemoteStartTransaction",
           "payload": {
             "idTag": "TAG0001",
             "connectorId": 1
           },
-          "expect": {},
-          "timeout": 10,
+          "expectAny": true,
+          "timeout": 10
+        },
+        {
+          "title": "请插枪并等待桩启动",
+          "action": "Prompt",
+          "input": {
+            "message": "已下发远程启动，请插入车辆等待桩启动充电",
+            "fields": []
+          },
+          "neutral": true
+        },
+        {
+          "title": "等待 StartTransaction（最长 2 分钟）",
+          "action": "Wait",
           "expectFind": {
-            "window": 20,
+            "window": 120,
             "action": "StartTransaction",
             "match": {
-              "id_tag": "TAG0001",
-              "reservation_id": 1018
+              "id_tag": "TAG0001"
             }
           }
         },
         {
-          "title": "重新预约后用 TAG9999 启动（应拒绝）",
+          "title": "用 TAG9999 启动（拒绝；RemoteStart 绕过鉴权时接受也记录）",
           "action": "RemoteStartTransaction",
           "payload": {
             "idTag": "TAG9999",
             "connectorId": 1
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "Rejected",
+              "Accepted"
+            ]
+          },
           "timeout": 10
         }
       ],
-      "expectNote": "匹配 idTag 启动后预约释放，StartTransaction.req 应带 reservationId；不匹配应拒绝；AuthorizeRemoteTxRequests 配置需在报告注明",
+      "expectNote": "预留枪用预约 idTag 远程启动应成功并发出 StartTransaction（等 2 分钟）；刷卡鉴权在启动时进行（§5.13）",
       "basis": "§5.13 + §5.11",
       "cleanup": [
         {
@@ -653,7 +920,9 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "预约枪的启动鉴权流程（刷卡启动）。 / Startup authorization on a reserved connector."
     },
     {
       "id": "RSV-101",
@@ -662,6 +931,28 @@
       "core": false,
       "precondition": "A 枪预约 TAG0001/parent=GROUP01；本地列表含同组卡",
       "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
         {
           "title": "取消并重约 1019",
           "action": "CancelReservation",
@@ -691,8 +982,17 @@
             "idTag": "TAG0002",
             "connectorId": 1
           },
-          "expect": {},
-          "timeout": 10
+          "expect": {
+            "status": "Accepted"
+          },
+          "timeout": 10,
+          "expectFind": {
+            "window": 120,
+            "action": "StartTransaction",
+            "match": {
+              "id_tag": "TAG0002"
+            }
+          }
         }
       ],
       "expectNote": "规范：idTag 或 parentIdTag 匹配即应允许启动（SHALL）",
@@ -706,7 +1006,9 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "预约 idTag 属于本地组时，同组 parentIdTag 卡也应可启动。 / Group parent idTag card can start a group reservation."
     },
     {
       "id": "RSV-102",
@@ -714,7 +1016,30 @@
       "priority": "P2",
       "core": false,
       "precondition": "A 枪空闲",
-      "setup": [],
+      "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        }
+      ],
       "steps": [
         {
           "title": "预约 <NOW+30d>",
@@ -725,7 +1050,12 @@
             "idTag": "TAG0001",
             "reservationId": 1020
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "Accepted",
+              "Rejected"
+            ]
+          },
           "timeout": 10
         }
       ],
@@ -740,7 +1070,9 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "30 天长期预约应被接受。 / A 30-day expiry reservation is accepted."
     },
     {
       "id": "RSV-104",
@@ -749,6 +1081,28 @@
       "core": false,
       "precondition": "前置步骤会读取 ReserveConnectorZeroSupported，据其取值判定 Accepted / Rejected",
       "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
         {
           "title": "读取 ReserveConnectorZeroSupported（看报文区返回值）",
           "action": "GetConfiguration",
@@ -771,7 +1125,12 @@
             "idTag": "TAG0001",
             "reservationId": 1021
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "Accepted",
+              "Rejected"
+            ]
+          },
           "timeout": 10
         }
       ],
@@ -786,7 +1145,8 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "desc": "connectorId=0 的预约按 ReserveConnectorZeroSupported 能力键判定。 / connectorId=0 handled per capability flag."
     },
     {
       "id": "RSV-106",
@@ -795,6 +1155,28 @@
       "core": false,
       "precondition": "A 枪预约 TAG0001",
       "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
         {
           "title": "取消并重约 1022",
           "action": "CancelReservation",
@@ -823,11 +1205,21 @@
             "idTag": "TAG0001",
             "connectorId": 1
           },
-          "expect": {},
-          "timeout": 10
+          "expect": {
+            "status": "Accepted"
+          },
+          "timeout": 10,
+          "expectFind": {
+            "window": 120,
+            "action": "StartTransaction",
+            "match": {
+              "id_tag": "TAG0001",
+              "reservation_id": 1022
+            }
+          }
         }
       ],
-      "expectNote": "随后观察 IN StartTransaction.req 是否携带 reservationId=1022（§5.13 + §6.45）",
+      "expectNote": "预约启动时 StartTransaction.req 应携带 reservationId=1022；实桩若固定上报 0（或缺失）均判不符——字段可选，但携带时应为真实预约号（§6.44）",
       "basis": "§5.13",
       "cleanup": [
         {
@@ -838,7 +1230,8 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "desc": "启动交易报文应携带对应的 reservationId。 / StartTransaction carries the reservationId."
     },
     {
       "id": "RSV-107",
@@ -847,6 +1240,28 @@
       "core": false,
       "precondition": "预约带 parentIdTag，且该 idTag 不在本地授权列表/缓存",
       "setup": [
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Inoperative"
+          },
+          "title": "先置不可用（清残留预约）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
+        {
+          "action": "ChangeAvailability",
+          "payload": {
+            "connectorId": 1,
+            "type": "Operative"
+          },
+          "title": "恢复可用（确保空闲）",
+          "expectAny": true,
+          "timeout": 10,
+          "delay": 1.0
+        },
         {
           "title": "取消并重约 1023",
           "action": "CancelReservation",
@@ -876,8 +1291,17 @@
             "idTag": "TAG0002",
             "connectorId": 1
           },
-          "expect": {},
-          "timeout": 10
+          "expect": {
+            "status": "Accepted"
+          },
+          "timeout": 10,
+          "expectFind": {
+            "window": 120,
+            "action": "Authorize",
+            "match": {
+              "id_tag": "TAG0002"
+            }
+          }
         }
       ],
       "expectNote": "观察是否出现 IN Authorize.req（规范：查不到 parentId 时 SHALL 向 CSMS 查询）",
@@ -891,7 +1315,9 @@
           },
           "expect": {}
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "parentIdTag 未知时桩应通过 Authorize 鉴权。 / Unknown parentIdTag triggers Authorize."
     }
   ]
 }

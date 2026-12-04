@@ -60,6 +60,7 @@
         <button class="btn btn-sm" onclick="exportRawLog()" title="导出原始 JSON 报文">📋 原始导出</button>
         <button class="btn btn-sm btn-danger" onclick="clearLog()" title="清除当前充电桩报文">🗑 清除</button>
       </div>
+      <div id="msg-status" class="msg-status" style="display:none;"></div>
       <div id="message-log" class="log-container light">
         <div class="log-placeholder">等待报文...</div>
       </div>
@@ -387,6 +388,7 @@ function fetchMessages(offset, limit) {
 }
 
 function renderPage() {
+  const keepScroll = msgLog.scrollTop;
   const total = allMessages.length;
   const start = Math.max(0, total - currentOffset - PAGE_SIZE);
   const end = total - currentOffset;
@@ -412,6 +414,21 @@ function renderPage() {
     });
   }
   updatePager();
+  // 保持滚动位置（顶部=最新）：重建后不把视图扯走
+  msgLog.scrollTop = Math.min(keepScroll, Math.max(0, msgLog.scrollHeight - msgLog.clientHeight));
+}
+
+// 顶部状态条：命令发送结果（自动收起，不进报文列表）
+let msgStatusTimer = null;
+function showMsgStatus(ok, text) {
+  const el = document.getElementById('msg-status');
+  if (!el) return;
+  el.className = 'msg-status' + (ok ? '' : ' err');
+  el.innerHTML = `<span class="dot">${ok ? '✓' : '!'}</span><span class="txt"></span><span class="close" onclick="this.parentElement.style.display='none'">×</span>`;
+  el.querySelector('.txt').textContent = text.length > 240 ? text.slice(0, 240) + '…' : text;
+  el.style.display = 'flex';
+  if (msgStatusTimer) clearTimeout(msgStatusTimer);
+  if (ok) msgStatusTimer = setTimeout(() => { el.style.display = 'none'; }, 3000);
 }
 
 function updatePager() {
@@ -882,13 +899,9 @@ document.getElementById("cmd-modal-send").addEventListener("click", async () => 
     fetch(url + '?' + params.join('&'), { method: 'POST' })
       .then(r => r.json())
       .then(data => {
-        const ll = document.createElement("div");
-        ll.style.cssText = "color:#a5d6a7;padding:2px 0;";
-        ll.textContent = `→ Sent remote-start: ${JSON.stringify(data)}`;
-        document.getElementById("message-log").appendChild(ll);
-        document.getElementById("message-log").scrollTop = document.getElementById("message-log").scrollHeight;
-        alert(JSON.stringify(data, null, 2));
-      });
+        showMsgStatus(true, 'RemoteStart 已发送：' + JSON.stringify(data));
+      })
+      .catch(e => showMsgStatus(false, 'RemoteStart 发送失败：' + e));
     return;
   }
   if (cmd === 'remote-stop') {
@@ -1003,19 +1016,9 @@ document.getElementById("cmd-modal-send").addEventListener("click", async () => 
   const resp = await fetch(url + '?' + params.join('&'), { method: 'POST' });
   const data = await resp.json();
   if (resp.ok) {
-    const logLine = document.createElement("div");
-    logLine.style.cssText = "color:#a5d6a7;padding:2px 0;";
-    logLine.textContent = `→ Sent ${cmd}: ${JSON.stringify(data)}`;
-    document.getElementById("message-log").appendChild(logLine);
-    document.getElementById("message-log").scrollTop = document.getElementById("message-log").scrollHeight;
-    alert(JSON.stringify(data, null, 2));
+    showMsgStatus(true, `已发送 ${cmd}：` + JSON.stringify(data));
   } else {
-    const logLine = document.createElement("div");
-    logLine.style.cssText = "color:#ef5350;padding:2px 0;";
-    logLine.textContent = `→ ${cmd} FAILED: ${JSON.stringify(data)}`;
-    document.getElementById("message-log").appendChild(logLine);
-    document.getElementById("message-log").scrollTop = document.getElementById("message-log").scrollHeight;
-    alert('Error: ' + JSON.stringify(data, null, 2));
+    showMsgStatus(false, `${cmd} 发送失败：` + JSON.stringify(data));
   }
 });
 
@@ -1272,11 +1275,11 @@ async function resetMsgCfgs() {
 async function sendFromConfig(action) {
   const resp = await fetch(`/api/charge-points/${CP_ID}/send-configured?action=${encodeURIComponent(action)}`, {method: 'POST'});
   const data = await resp.json().catch(() => ({}));
-  const ll = document.createElement("div");
-  ll.style.cssText = resp.ok ? "color:#a5d6a7;padding:2px 0;" : "color:#ef5350;padding:2px 0;";
-  ll.textContent = resp.ok ? `→ Sent ${action} (config): ${JSON.stringify(data)}` : `→ ${action} FAILED: ${JSON.stringify(data)}`;
-  document.getElementById("message-log").appendChild(ll);
-  document.getElementById("message-log").scrollTop = document.getElementById("message-log").scrollHeight;
+  if (resp.ok) {
+    showMsgStatus(true, `已发送 ${action}（按当前配置）：` + JSON.stringify(data));
+  } else {
+    showMsgStatus(false, `${action} 发送失败：` + JSON.stringify(data));
+  }
 }
 
 loadMsgCfgs();
@@ -1347,16 +1350,23 @@ function renderTestTree() {
         <div class="test-case-row" id="tc-${c.id}" onclick="onCaseRowClick(event, '${c.id}')">
           <input type="checkbox" class="test-case-check" id="chk-${c.id}" checked
                  onclick="event.stopPropagation()" onchange="updateTestSelectedCount()">
-          <span class="test-case-id">${c.id}</span>
-          <span class="test-case-title" title="${escHtml(c.title)}">${escHtml(c.title)}</span>
-          ${c.core ? '<span class="test-core">★</span>' : ''}
-          <span class="test-prio ${c.priority}">${c.priority}</span>
-          <span class="test-badge" id="badge-${c.id}"></span>
+          <div class="test-case-main">
+            <div class="test-case-line1">
+              <span class="test-case-id">${c.id}</span>
+              <span class="test-case-title" title="${escHtml(c.title)}">${escHtml(c.title)}</span>
+              ${c.core ? '<span class="test-core">★</span>' : ''}
+              <span class="test-prio ${c.priority}">${c.priority}</span>
+              <span class="test-badge" id="badge-${c.id}"></span>
+            </div>
+            ${c.desc ? `<div class="test-case-desc" title="${escHtml(c.desc)}">${escHtml(c.desc)}</div>` : ''}
+          </div>
         </div>`).join('');
     }).join('');
     return `
       <div class="test-module">
         <div class="test-module-head" onclick="toggleTestModule(${mi})">
+          <input type="checkbox" class="test-module-check" id="modchk-${mi}" checked
+                 onclick="event.stopPropagation()" onchange="toggleModuleSelect(${mi}, this.checked)">
           <span class="test-module-caret" id="test-caret-${mi}">▸</span>
           <span class="test-module-name">${escHtml(mod.module)}</span>
           <span class="test-module-count">${modCount}</span>
@@ -1376,12 +1386,24 @@ function onCaseRowClick(ev, id) {
   selectTestCase(id);
 }
 
+function toggleModuleSelect(mi, checked) {
+  document.querySelectorAll(`#test-mod-${mi} .test-case-check`).forEach(b => { b.checked = checked; });
+  updateTestSelectedCount();
+}
+
 function updateTestSelectedCount() {
   const el = document.getElementById('test-selected-count');
-  if (!el) return;
-  const boxes = document.querySelectorAll('.test-case-check');
-  const checked = [...boxes].filter(b => b.checked).length;
-  el.textContent = boxes.length ? `已选 ${checked}/${boxes.length}` : '';
+  const boxes = [...document.querySelectorAll('.test-case-check')];
+  const checked = boxes.filter(b => b.checked).length;
+  if (el) el.textContent = boxes.length ? `已选 ${checked}/${boxes.length}` : '';
+  // 同步模块级复选框（全选/部分/未选）
+  document.querySelectorAll('.test-module-check').forEach(mc => {
+    const mi = mc.id.replace('modchk-', '');
+    const kids = [...document.querySelectorAll(`#test-mod-${mi} .test-case-check`)];
+    const n = kids.filter(b => b.checked).length;
+    mc.checked = kids.length > 0 && n === kids.length;
+    mc.indeterminate = n > 0 && n < kids.length;
+  });
 }
 
 function toggleTestModule(mi, forceOpen) {
@@ -1419,6 +1441,7 @@ async function selectTestCase(id, viewOnly) {
   }
   renderTestPanel();
   if (!viewOnly) stepResults[id] = {};
+  hydrateCaseResult(id);   // 回显已执行结果（直到清除测试结果）
   document.getElementById('test-log-uid').style.display = '';
   document.getElementById('test-log-uid').textContent = id;
   // 打开用例后清空历史报文：以当前最新序号为基线，只展示之后的新报文
@@ -1458,7 +1481,8 @@ function renderTestPanel() {
       : `<button class="btn btn-sm test-run-btn" onclick="runTestStep(${i})">▶ 执行</button>`;
     const meta = isPrompt
       ? 'Prompt → 实桩数据录入'
-      : `${escHtml(s.action)}${s.expectCallError ? ' → 预期 CALLERROR' : s.expect ? ' → ' + escHtml(Object.entries(s.expect).map(([k, v]) => k + '=' + v).join(', ')) : ' → 记录应答'}`;
+      : s.action === 'Wait' && s.seconds ? `等待 ${s.seconds}s`
+      : `${escHtml(s.action)}${s.expectCallError ? ' → 预期 CALLERROR' : s.expectAny ? ' → 收到应答即通过' + (s.allowTimeout ? '（无应答等 30s 判定）' : '') : s.expect ? ' → ' + escHtml(Object.entries(s.expect).map(([k, v]) => k + '=' + v).join(', ')) : ' → 记录应答'}${s.allowTimeout && !s.expectAny ? '（无应答等 30s 判定）' : ''}`;
     return `
     <div class="test-step-row">
       ${btn}
@@ -1481,6 +1505,7 @@ function renderTestPanel() {
       <button class="btn btn-sm" onclick="runTestCleanup()" title="执行清理步骤，恢复现场">🧹 恢复现场</button>
     </div>
     ${c.precondition ? `<div class="test-pre">前置条件：${escHtml(c.precondition)}</div>` : ''}
+    ${c.desc ? `<div class="test-case-desc-panel">${escHtml(c.desc)}</div>` : ''}
     <div class="test-section">
       <div class="test-section-title">前置步骤（点「▶ 执行」时运行）</div>
       ${setupRows}
@@ -1629,65 +1654,43 @@ function renderStepOutcome(i, r) {
   recordStepResult(i, r.ok);
 }
 
-// 执行整条用例：前置 → 全部步骤（含录入）→ 清理
+// 执行整条用例：走单用例批跑（服务端执行 + 轮询驱动面板），结果持久到清除为止
 let caseRunning = false;
 async function runWholeCase() {
-  if (!currentCase || caseRunning) return;
-  const c = currentCase;
-  const id = c.id;
+  if (!currentCase) return;
+  if (caseRunning) return;
+  const id = currentCase.id;
   caseRunning = true;
-  const btn = document.getElementById('btn-run-case');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ 执行中…'; }
-  const post = (path, body) => postJSON(path, body);
   try {
     stepResults[id] = {};
-    (c.steps || []).forEach((_, i) => {
+    (currentCase.steps || []).forEach((_, i) => {
       const el = document.getElementById('step-result-' + i);
       if (el) { el.className = 'test-step-result'; el.textContent = ''; }
     });
-    (c.setup || []).forEach((_, i) => setSetupState(i, 'pending', ''));
+    (currentCase.setup || []).forEach((_, i) => setSetupState(i, 'pending', ''));
+    const old = document.querySelector('#test-panel .test-warn');
+    if (old) old.remove();
 
-    // 前置
-    if ((c.setup || []).length) {
-      const d = await post('/test/setup', {caseId: id});
-      if (d.error) { showCaseWarn(d.error); return; }
-      (c.setup || []).forEach((_, i) => {
-        const r = (d.results || []).find(x => x.index === i);
-        if (r) setSetupState(i, r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'record', r.error || r.detail || '');
-        else setSetupState(i, 'pending', '');
-      });
-      if (!d.ok) { showCaseWarn('⚠ 前置失败，用例已终止'); return; }
-    }
-
-    // 步骤（逐条异步执行，遇到 Prompt 等待录入）
-    const steps = c.steps || [];
-    for (let i = 0; i < steps.length; i++) {
-      const el = document.getElementById('step-result-' + i);
-      if (el) { el.className = 'test-step-result running'; el.textContent = '执行中…'; }
-      const r = await runStepAsync(id, i);
-      if (r.needsInput) {
-        await new Promise(resolve => openInputModal({
-          caseId: r.needsInput.caseId, stepIndex: r.needsInput.stepIndex,
-          title: r.needsInput.title, message: r.needsInput.message, fields: r.needsInput.fields,
-          renderManual: (result) => renderStepOutcome(i, result),
-          onDone: (result) => {
-            if (!result) renderStepOutcome(i, {action: 'Prompt', ok: null, detail: '已取消录入'});
-            resolve();
-          }
-        }));
-      } else {
-        renderStepOutcome(i, r);
-      }
-    }
-
-    // 清理
-    await post('/test/cleanup', {caseId: id}).catch(() => {});
+    const d = await postJSON('/test/batch-start', {caseIds: [id]});
+    if (!d.ok) { showCaseWarn(d.error || '启动失败'); return; }
+    pollBatch();
   } catch (e) {
-    showCaseWarn('⚠ 执行中断: ' + e);
+    showCaseWarn('⚠ 启动失败: ' + e);
   } finally {
     caseRunning = false;
-    if (btn) { btn.disabled = false; btn.textContent = '▶ 执行'; }
   }
+}
+
+async function hydrateCaseResult(caseId) {
+  try {
+    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/result/${caseId}`);
+    if (!res.ok) return;
+    const d = await res.json();
+    (d.setup || []).forEach(r => {
+      setSetupState(r.index, r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'record', r.error || r.detail || '');
+    });
+    (d.steps || []).forEach(r => renderStepOutcome(r.index, r));
+  } catch (e) { /* 静默 */ }
 }
 
 function showCaseWarn(text) {
@@ -1761,14 +1764,21 @@ async function refreshTestLog() {
   try {
     const res = await fetch('/api/messages?offset=0&limit=500');
     const data = await res.json();
-    const rows = (data.messages || []).filter(m => m.uid === caseId && m.charge_box_id === CP_ID);
+    const rows = (data.messages || []).filter(m => isCaseRelevant(m, caseId));
     rows.forEach(m => appendTestLog(m));
     renderTestLog();
   } catch (e) { /* 静默 */ }
 }
 
+// 用例相关报文：本次测试的 CALL/CALLRESULT，加上桩主动上报的 CALL（如 StatusNotification）
+function isCaseRelevant(m, caseId) {
+  if (m.charge_box_id !== CP_ID) return false;
+  if (m.uid === caseId) return true;
+  return m.direction === 'IN' && !/\(CALL(RESULT|ERROR)\)/.test(m.action || '');
+}
+
 function onTestMessage(m) {
-  if (!currentCase || m.uid !== currentCase.id) return;
+  if (!currentCase || !isCaseRelevant(m, currentCase.id)) return;
   appendTestLog(m);
   renderTestLog();
 }
@@ -1818,6 +1828,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 let batchTimer = null;
 let lastBatchCurrent = null;
 let lastPromptKey = null;
+let lastConfirmKey = null;
 
 async function startBatch() {
   const ids = [...document.querySelectorAll('.test-case-check:checked')].map(b => b.id.replace('chk-', ''));
@@ -1829,7 +1840,6 @@ async function startBatch() {
     });
     const d = await res.json();
     if (!d.ok) { alert(d.error || '启动失败'); return; }
-    document.querySelectorAll('.test-badge').forEach(b => { b.textContent = ''; b.className = 'test-badge'; });
     pollBatch();
   } catch (e) {
     alert('启动失败: ' + e);
@@ -1858,7 +1868,20 @@ async function clearResults() {
     const st = document.getElementById('test-batch-status');
     if (st) st.textContent = '';
     Object.keys(stepResults).forEach(k => delete stepResults[k]);
-    if (currentCase) refreshAutoJudge();
+    if (currentCase) {
+      document.querySelectorAll('#test-panel .test-step-result').forEach(el => {
+        el.className = 'test-step-result';
+        el.textContent = '';
+      });
+      document.querySelectorAll('#test-panel .test-step-st').forEach(el => {
+        el.className = 'test-step-st pending';
+        el.textContent = '•';
+        el.title = '';
+      });
+      const w = document.querySelector('#test-panel .test-warn');
+      if (w) w.remove();
+      refreshAutoJudge();
+    }
   } catch (e) { alert('清除失败: ' + e); }
 }
 
@@ -1883,10 +1906,30 @@ function pollBatch() {
 function renderBatchStatus(d) {
   const st = document.getElementById('test-batch-status');
   if (st) {
-    if (d.running) st.textContent = `运行中 ${d.done}/${d.total}（${d.current}）`;
-    else if (d.aborted) st.textContent = `已终止（完成 ${d.done}/${d.total}）`;
+    if (d.running && d.awaitConfirm) st.textContent = `等待确认（${d.awaitConfirm.caseId}）`;
+    else if (d.running) st.textContent = `运行中 ${d.done}/${d.total}（${d.current}）`;
+    else if (d.aborted) {
+      const reason = d.abortReason && d.abortReason !== '用户手动终止' ? `已中止：${d.abortReason}` : '已终止';
+      st.textContent = `${reason}（完成 ${d.done}/${d.total}）`;
+    }
     else if (d.total) st.textContent = `已完成 ${d.done}/${d.total}`;
     else st.textContent = '';
+  }
+
+  // 运行到需确认的用例：先切到该用例面板，再用内联提示面板确认
+  const ac = d.awaitConfirm;
+  if (ac) {
+    const key = ac.caseId + '#confirm';
+    if (key !== lastConfirmKey) {
+      lastConfirmKey = key;
+      activateTestingTab();
+      (async () => {
+        await selectTestCase(ac.caseId, true);
+        showConfirmPanel(ac);
+      })();
+    }
+  } else {
+    lastConfirmKey = null;
   }
 
   // 自动跳转到正在执行的用例（只看不跑前置）
@@ -1897,8 +1940,17 @@ function renderBatchStatus(d) {
   }
   if (!d.running) lastBatchCurrent = null;
 
-  // 同步当前用例的面板进度（前置 ✓/✗、步骤结果）
+  // 同步当前用例的面板进度（前置 ✓/✗、步骤结果、“执行中”标记）
   if (d.live && currentCase && d.live.caseId === currentCase.id) {
+    const setupDone = new Set((d.live.setup || []).map(r => r.index));
+    if (d.live.currentSetup != null && !setupDone.has(d.live.currentSetup)) {
+      setSetupState(d.live.currentSetup, 'running', '');
+    }
+    const stepDone = new Set((d.live.steps || []).map(r => r.index));
+    if (d.live.currentStep != null && !stepDone.has(d.live.currentStep)) {
+      const el = document.getElementById('step-result-' + d.live.currentStep);
+      if (el) { el.className = 'test-step-result running'; el.textContent = '执行中…'; }
+    }
     (d.live.setup || []).forEach(r => {
       setSetupState(r.index, r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'record',
                     r.error || r.detail || '');
@@ -1936,7 +1988,7 @@ function renderBatchStatus(d) {
     lastPromptKey = null;
   }
 
-  const map = {pass: '✓', fail: '✗', manual: '?', blocked: '✘', error: '!'};
+  const map = {pass: '✓', fail: '✗', manual: '?', blocked: '✘', error: '!', skipped: '–'};
   Object.entries(d.results || {}).forEach(([cid, r]) => {
     const b = document.getElementById('badge-' + cid);
     if (b) {
@@ -1964,22 +2016,50 @@ function activateTestingTab() {
 
 // ========== 实桩数据录入（内嵌面板，位于 Testing 页顶部） ==========
 let inputModalCtx = null;
+let confirmCtx = null;
+
+// 前置条件确认：用内联面板（可先切到对应用例界面再展示）
+function showConfirmPanel(info) {
+  confirmCtx = info;
+  const el = document.getElementById('test-prompt');
+  if (!el) return;
+  el.innerHTML = `
+    <div class="test-confirm">
+      <div class="test-confirm-title">⚠ 请确认实桩前置条件 · ${escHtml(info.caseId)}</div>
+      <div class="test-confirm-msg">${escHtml(info.precondition || '请确认桩已满足该用例的前置条件')}</div>
+      <div class="test-confirm-hint">确认桩已处于上述状态后再继续；否则该用例可能被桩拒绝。</div>
+      <div class="test-prompt-actions test-confirm-actions">
+        <button class="btn btn-sm" onclick="answerConfirm(false)">跳过该用例</button>
+        <button class="btn btn-sm btn-success" onclick="answerConfirm(true)">已满足，继续执行</button>
+      </div>
+    </div>`;
+  el.style.display = '';
+}
+
+function answerConfirm(ok) {
+  const ctx = confirmCtx;
+  confirmCtx = null;
+  const el = document.getElementById('test-prompt');
+  if (el) { el.style.display = 'none'; el.innerHTML = ''; }
+  if (ctx) postJSON('/test/batch-confirm', {caseId: ctx.caseId, ok}).catch(() => {});
+}
 
 function openInputModal(ctx) {
   inputModalCtx = ctx;
   const el = document.getElementById('test-prompt');
   if (!el) return;
   const fields = ctx.fields || [];
+  const titlePrefix = ctx.caseId ? ctx.caseId + ' · ' : '';
   el.innerHTML = `
-    <div class="test-prompt-title">✎ ${escHtml(ctx.title || '实桩数据录入')}</div>
+    <div class="test-prompt-title">✎ ${escHtml(titlePrefix + (ctx.title || '实桩数据录入'))}</div>
     <div class="test-prompt-msg">${escHtml(ctx.message || '请根据桩上实际显示录入数据')}</div>
     <div class="test-prompt-fields">
       ${fields.map(f => `<label>${escHtml(f.label || f.name)}</label>
         <input id="input-f-${escHtml(f.name)}" type="${f.type === 'number' ? 'number' : 'text'}">`).join('')}
     </div>
     <div class="test-prompt-actions">
-      <button class="btn btn-sm" onclick="closeInputModal()">取消</button>
-      <button class="btn btn-sm btn-success" onclick="submitInputModal()">提交</button>
+      ${fields.length ? '<button class="btn btn-sm" onclick="closeInputModal()">取消</button>' : ''}
+      <button class="btn btn-sm btn-success" onclick="submitInputModal()">${fields.length ? '提交' : '继续'}</button>
     </div>`;
   el.style.display = 'block';
   el.scrollIntoView({block: 'nearest'});

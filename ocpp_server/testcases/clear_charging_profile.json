@@ -88,7 +88,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "用 chargingProfileId 精确清除指定曲线，应回 Accepted 且曲线消失。 / Clears one profile by id; expect Accepted and the profile removed."
     },
     {
       "id": "CLR-02",
@@ -165,7 +166,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "用 connectorId+purpose+stackLevel 组合过滤清除，验证过滤条件同时生效。 / Clears via connectorId + purpose + stackLevel filter combination."
     },
     {
       "id": "CLR-03",
@@ -189,7 +191,8 @@
       ],
       "expectNote": "无匹配应回 Unknown",
       "basis": "§7.21",
-      "cleanup": []
+      "cleanup": [],
+      "desc": "清除不存在的 id，按 §7.21 应回 Unknown（非 Accepted）。 / Clearing a nonexistent id returns Unknown, not Accepted."
     },
     {
       "id": "CLR-04",
@@ -263,7 +266,8 @@
       ],
       "expectNote": "按 §6.13 条件缺省语义应清空全部；个别品牌差异需记录",
       "basis": "§6.13",
-      "cleanup": []
+      "cleanup": [],
+      "desc": "空请求（不带任何过滤字段）应清除全部曲线。 / Empty request clears all charging profiles."
     },
     {
       "id": "CLR-05",
@@ -346,7 +350,12 @@
             "connectorId": 0,
             "chargingProfilePurpose": "TxDefaultProfile"
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          },
           "timeout": 10
         },
         {
@@ -390,7 +399,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "connectorId=0（整桩范围）的清除匹配范围验证。 / connectorId=0 clears whole-charge-point scope."
     },
     {
       "id": "CLR-06",
@@ -407,12 +417,14 @@
             "chargingProfilePurpose": "Foo"
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "记录 Rejected 或 Unknown 或 CallError",
       "basis": "枚举校验",
-      "cleanup": []
+      "cleanup": [],
+      "desc": "非法 purpose 字符串应被拒绝。 / Invalid purpose string must be rejected."
     },
     {
       "id": "CLR-07",
@@ -488,7 +500,8 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "清除 ChargePointMaxProfile（整桩最大功率曲线）。 / Clears the ChargePointMaxProfile."
     }
   ]
 }

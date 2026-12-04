@@ -68,9 +68,14 @@ async def _check_firewall_on_startup():
     """启动时检测防火墙是否放行端口（仅 Windows）"""
     try:
         from ocpp_server import netcheck
+        ports = [settings.web_port, settings.ws_port]
+        tls_mode = (settings.tls_mode or "auto").strip().lower()
+        tls_enabled = tls_mode not in ("0", "off", "false", "no", "disable", "disabled")
+        if tls_enabled and settings.ws_tls_port and settings.ws_tls_port != settings.ws_port:
+            ports.append(settings.ws_tls_port)
         loop = asyncio.get_running_loop()
         res = await loop.run_in_executor(
-            None, lambda: netcheck.check([settings.web_port, settings.ws_port])
+            None, lambda: netcheck.check(ports)
         )
         status = res.get("status")
         if status == "warning":
@@ -93,7 +98,9 @@ async def _check_firewall_on_startup():
 async def main():
     logger.info("=" * 50)
     logger.info(f"OCPP 1.6 CSMS Server v{VERSION}")
-    logger.info(f"  WebSocket: {settings.ws_host}:{settings.ws_port}")
+    logger.info(f"  WS:        {settings.ws_host}:{settings.ws_port}")
+    if settings.ws_tls_port and settings.ws_tls_port != settings.ws_port:
+        logger.info(f"  WSS:       {settings.ws_host}:{settings.ws_tls_port}（与 ws 共存）")
     logger.info(f"  Web UI:    http://{settings.web_host}:{settings.web_port}")
     logger.info(f"  API Docs:  http://localhost:{settings.web_port}/docs")
     logger.info("=" * 50)
@@ -140,7 +147,7 @@ if __name__ == "__main__":
         sys.exit(0)
     except OSError as e:
         if "address already in use" in str(e).lower() or "仅允许" in str(e):
-            print(f"\n端口被占用，请检查 {settings.ws_port} 或 {settings.web_port} 是否已被其他程序使用\n")
+            print(f"\n端口被占用，请检查 {settings.ws_port}/{settings.ws_tls_port} 或 {settings.web_port} 是否已被其他程序使用\n")
         else:
             raise
         sys.exit(1)

@@ -104,6 +104,11 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 .msg-toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: #fafafa; border-bottom: 1px solid #eee; }
 .page-info-text { font-size: 12px; color: #888; min-width: 80px; text-align: center; }
 .log-container { flex: 1; overflow-y: auto; background: #1a1a2e; padding: 8px 12px; font-family: 'Consolas','Courier New',monospace; font-size: 13px; line-height: 1.65; }
+.msg-status { display: none; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12px; border-left: 3px solid #34a853; background: #f0f9f1; color: #1e7e34; }
+.msg-status.err { border-left-color: #ea4335; background: #fdecea; color: #b3261e; }
+.msg-status .dot { width: 14px; height: 14px; border-radius: 50%; background: currentColor; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; flex: 0 0 auto; }
+.msg-status .txt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-status .close { cursor: pointer; color: #999; font-size: 14px; }
 .log-placeholder { color: #666; padding: 20px; }
 .log-line { white-space: pre-wrap; word-break: break-all; overflow-wrap: break-word; }
 .log-line.log-in { color: #4fc3f7; }
@@ -295,6 +300,7 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 .test-badge.fail, .test-badge.error { color: #e74c3c; }
 .test-badge.manual { color: #b9770e; }
 .test-badge.blocked { color: #c0392b; }
+.test-badge.skipped { color: #999; }
 .test-case-check { margin: 0; flex: 0 0 auto; cursor: pointer; }
 .test-tree {
   width: 260px; min-width: 220px; border-right: 1px solid #e0e0e0;
@@ -313,6 +319,7 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 }
 .test-module-head:hover { background: #eef4fe; }
 .test-module-caret { width: 12px; font-size: 10px; color: #999; }
+.test-module-check { margin: 0; flex: 0 0 auto; cursor: pointer; }
 .test-module-count { margin-left: auto; font-weight: normal; color: #bbb; font-size: 11px; }
 .test-group-head {
   padding: 4px 12px 4px 28px; font-size: 11px; font-weight: 600;
@@ -323,6 +330,15 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
   display: flex; align-items: center; gap: 6px; padding: 5px 12px 5px 16px;
   font-size: 12px; cursor: pointer; border-left: 3px solid transparent;
 }
+.test-case-main { flex: 1; min-width: 0; }
+.test-case-line1 { display: flex; align-items: center; gap: 6px; }
+.test-case-desc { font-size: 10.5px; color: #9aa4b0; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.test-case-desc-panel { font-size: 12px; color: #6b7683; margin: 2px 0 8px; }
+.test-confirm { text-align: center; padding: 18px 16px; }
+.test-confirm-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+.test-confirm-msg { font-size: 15px; color: #333; margin-bottom: 8px; line-height: 1.6; }
+.test-confirm-hint { font-size: 12px; color: #999; margin-bottom: 14px; }
+.test-confirm-actions { justify-content: center; }
 .test-case-row:hover { background: #eef4fe; }
 .test-case-row.active { background: #e3efff; border-left-color: #1a73e8; }
 .test-case-id { font-family: Consolas, monospace; color: #888; font-size: 11px; min-width: 52px; }

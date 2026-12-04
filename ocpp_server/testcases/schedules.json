@@ -7,7 +7,7 @@
       "title": "validFrom in the future",
       "priority": "P0",
       "core": true,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -80,14 +80,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "validFrom 未来的曲线暂不生效，到点后自动生效。 / Future validFrom profile becomes effective later."
     },
     {
       "id": "EFF-02",
       "title": "duration already ended",
       "priority": "P0",
       "core": true,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -128,7 +129,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         },
         {
           "title": "查组合曲线（不应体现限制）",
@@ -158,14 +160,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "有效期已过的曲线不生效。 / Expired duration profile has no effect."
     },
     {
       "id": "EFF-03",
       "title": "Absolute period switch",
       "priority": "P0",
       "core": true,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -215,7 +218,7 @@
           "timeout": 10
         },
         {
-          "title": "查组合曲线（约 30s 后应变 20000）",
+          "title": "查组合曲线（切换前应为 10000）",
           "action": "GetCompositeSchedule",
           "payload": {
             "connectorId": 1,
@@ -223,12 +226,32 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 10000
+          },
+          "timeout": 10
+        },
+        {
+          "title": "等待切段（40s，覆盖 30s 切换点）",
+          "action": "Wait",
+          "seconds": 40
+        },
+        {
+          "title": "再查组合曲线（当前段应为 20000）",
+          "action": "GetCompositeSchedule",
+          "payload": {
+            "connectorId": 1,
+            "duration": 600,
+            "chargingRateUnit": "W"
+          },
+          "expect": {
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 20000
           },
           "timeout": 10
         }
       ],
-      "expectNote": "观察约 30 秒后切到 20000",
+      "expectNote": "下发时已走过 30s：首查当前段应为 10000；再等 40s 后应切到 20000（§7.9 Absolute）。若桩返回原始模板而非当前有效值，[0] 段可能仍为 10000，以实测为准",
       "basis": "§7.9 Absolute",
       "cleanup": [
         {
@@ -242,14 +265,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "绝对时间分段：不同时段切换到对应功率。 / Absolute periods switch power by time slot."
     },
     {
       "id": "EFF-04",
       "title": "Daily recurrence per time slot",
       "priority": "P0",
       "core": true,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -327,14 +351,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "每日循环曲线按时间槽重复生效。 / Daily recurrence repeats per time slot."
     },
     {
       "id": "EFF-05",
       "title": "Weekly recurrence across two weeks",
       "priority": "P0",
       "core": true,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -416,14 +441,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "每周循环曲线跨两个周期验证。 / Weekly recurrence verified across two cycles."
     },
     {
       "id": "EFF-06",
       "title": "Weekly before first period",
       "priority": "P0",
       "core": true,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -469,7 +495,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "首个周期内 0~28800 时段应沿用上一周期尾段（§7.9 注）；记录设备表现",
@@ -486,14 +513,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "每周循环在首个周期开始前不生效。 / Weekly profile inactive before its first period."
     },
     {
       "id": "EFF-08",
       "title": "validTo expires during run",
       "priority": "P0",
       "core": true,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -566,14 +594,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "运行中 validTo 到期，功率回落后续曲线。 / validTo expiring mid-run falls back."
     },
     {
       "id": "EFF-09",
       "title": "Time string with timezone offset",
       "priority": "P2",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -614,7 +643,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "§3.15 要求接收方必须处理时区偏移；设备拒收属不合规，需记录",
@@ -631,14 +661,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "带时区偏移的时间串应正确解析。 / Timestamps with timezone offsets parsed correctly."
     },
     {
       "id": "EFF-15",
       "title": "Timestamp with milliseconds",
       "priority": "P2",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -679,7 +710,8 @@
             }
           },
           "expect": {},
-          "timeout": 10
+          "timeout": 10,
+          "expectAny": true
         }
       ],
       "expectNote": "§3.15：接收方 MUST 支持小数秒；记录设备是否拒收",
@@ -696,14 +728,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "带毫秒的时间戳应正确解析。 / Timestamps with milliseconds parsed correctly."
     },
     {
       "id": "EFF-11",
       "title": "period beyond duration",
       "priority": "P0",
       "core": true,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -732,7 +765,7 @@
               "validTo": "<NOW+30d>",
               "chargingSchedule": {
                 "duration": 60,
-                "startSchedule": "<NOW-10m>",
+                "startSchedule": "<NOW-10s>",
                 "chargingRateUnit": "W",
                 "chargingSchedulePeriod": [
                   {
@@ -761,7 +794,8 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 10000
           },
           "timeout": 10
         }
@@ -780,14 +814,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "周期起点超出 duration 时应截断。 / Period starting beyond duration is truncated."
     },
     {
       "id": "EFF-12",
       "title": "duration longer than last period",
       "priority": "P0",
       "core": true,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -816,7 +851,7 @@
               "validTo": "<NOW+30d>",
               "chargingSchedule": {
                 "duration": 600,
-                "startSchedule": "<NOW-10m>",
+                "startSchedule": "<NOW-130s>",
                 "chargingRateUnit": "W",
                 "chargingSchedulePeriod": [
                   {
@@ -837,7 +872,7 @@
           "timeout": 10
         },
         {
-          "title": "查组合曲线（120s 后保持 20000 到 600s）",
+          "title": "查组合曲线（末段 20000 应生效）",
           "action": "GetCompositeSchedule",
           "payload": {
             "connectorId": 1,
@@ -845,12 +880,32 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 20000
+          },
+          "timeout": 10
+        },
+        {
+          "title": "等待 60s（仍应在 600s duration 内）",
+          "action": "Wait",
+          "seconds": 60
+        },
+        {
+          "title": "再查组合曲线（末段值应保持 20000）",
+          "action": "GetCompositeSchedule",
+          "payload": {
+            "connectorId": 1,
+            "duration": 600,
+            "chargingRateUnit": "W"
+          },
+          "expect": {
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 20000
           },
           "timeout": 10
         }
       ],
-      "expectNote": "末段值 SHALL 保持到 duration 结束",
+      "expectNote": "末段值 SHALL 保持到 duration 结束（起点 NOW-130s，120s 末段已生效，600s 结束前保持 20000）",
       "basis": "§5.16 注",
       "cleanup": [
         {
@@ -864,14 +919,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "duration 长于最后周期时保持最后一段值。 / Duration beyond last period keeps the final value."
     },
     {
       "id": "EFF-13",
       "title": "Daily duration shorter than 24h",
       "priority": "P1",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -945,14 +1001,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "每日循环 duration 不足 24 小时的剩余时段处理。 / Daily duration shorter than 24h behaviour."
     },
     {
       "id": "EFF-14",
       "title": "Top stack without duration",
       "priority": "P1",
       "core": false,
-      "precondition": "空环境",
+      "precondition": "基线A：空环境",
       "setup": [
         {
           "title": "清空",
@@ -1036,14 +1093,15 @@
             ]
           }
         }
-      ]
+      ],
+      "desc": "最高 stackLevel 曲线无 duration 时持续生效。 / Top-stack profile without duration persists."
     },
     {
       "id": "EFF-16",
       "title": "TxProfile while offline",
       "priority": "P1",
       "core": false,
-      "precondition": "A 枪充电中",
+      "precondition": "A 枪充电中（车辆已连接、有进行中交易）",
       "setup": [
         {
           "title": "清空",
@@ -1055,11 +1113,20 @@
               "Unknown"
             ]
           }
+        },
+        {
+          "title": "确认桩已处于充电中",
+          "action": "Prompt",
+          "input": {
+            "message": "请确认充电桩已处于充电中（车辆已连接、有进行中交易）",
+            "fields": []
+          },
+          "neutral": true
         }
       ],
       "steps": [
         {
-          "title": "下发 TxProfile 8000",
+          "title": "TxProfile 8000",
           "action": "SetChargingProfile",
           "payload": {
             "connectorId": 1,
@@ -1070,7 +1137,7 @@
               "chargingProfileKind": "Absolute",
               "transactionId": "<TXID>",
               "chargingSchedule": {
-                "duration": 3600,
+                "duration": 1800,
                 "startSchedule": "<NOW-1m>",
                 "chargingRateUnit": "W",
                 "chargingSchedulePeriod": [
@@ -1088,10 +1155,33 @@
           "timeout": 10
         },
         {
+          "title": "先验证下发已生效（应为 8000）",
+          "action": "GetCompositeSchedule",
+          "payload": {
+            "connectorId": 1,
+            "duration": 600,
+            "chargingRateUnit": "W"
+          },
+          "expect": {
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": 8000
+          },
+          "timeout": 10
+        },
+        {
+          "title": "请断开充电桩网络",
+          "action": "Prompt",
+          "input": {
+            "message": "请断开充电桩的网络连接，然后继续",
+            "fields": []
+          },
+          "neutral": true
+        },
+        {
           "title": "断网期间功率是否仍受限",
           "action": "Prompt",
           "input": {
-            "message": "断开桩的网络，观察功率是否仍受 8000W 限制（填 1 表示是，填 0 表示否）",
+            "message": "观察桩上功率是否仍受 8000W 限制",
             "fields": [
               {
                 "name": "limited_offline",
@@ -1099,10 +1189,23 @@
                 "type": "number"
               }
             ]
+          },
+          "expectInput": {
+            "field": "limited_offline",
+            "eq": 1
           }
+        },
+        {
+          "title": "请恢复充电桩网络",
+          "action": "Prompt",
+          "input": {
+            "message": "测试完成，请恢复充电桩的网络连接",
+            "fields": []
+          },
+          "neutral": true
         }
       ],
-      "expectNote": "随后手动断网，观察功率是否仍受 8000 限制（§3.13.6）",
+      "expectNote": "断网期间 TxProfile 仍生效（§3.13.6）；先验证下发已生效，再断网观察，结束后恢复网络",
       "basis": "§3.13.6",
       "cleanup": [
         {
@@ -1116,7 +1219,9 @@
             ]
           }
         }
-      ]
+      ],
+      "confirmPrecondition": true,
+      "desc": "断网期间 TxProfile 仍保持生效。 / TxProfile remains effective while offline."
     }
   ],
   "group": "Schedules"

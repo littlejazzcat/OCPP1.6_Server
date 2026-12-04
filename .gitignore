@@ -35,3 +35,6 @@ build.bat
 *.log
 .DS_Store
 Thumbs.db
+
+# TLS 证书（自签测试用，含私钥，不入库）
+certs/

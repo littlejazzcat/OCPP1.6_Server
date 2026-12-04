@@ -28,15 +28,47 @@ from . import message_bus
 
 logger = logging.getLogger(__name__)
 
+
+def conn_alive(handler) -> bool:
+    """桩的 WebSocket 连接是否仍可用"""
+    conn = getattr(handler, "_connection", None)
+    if conn is None:
+        return False
+    try:
+        from websockets.protocol import State
+        return getattr(conn, "state", State.CLOSED) == State.OPEN
+    except Exception:
+        return True
+
+
+def conn_error_text(exc: BaseException) -> str:
+    """把 websockets 断链异常翻译成可读提示"""
+    code = getattr(exc, "code", None)
+    if code == 1006:
+        return "连接已断开（1006，无关闭帧）— 桩可能重启/断电/网络中断"
+    if code:
+        return f"连接已断开（{code}）"
+    text = str(exc) or exc.__class__.__name__
+    return f"连接已断开：{text}"
+
 PATH_TOKEN = re.compile(r"[^.\[\]]+|\[\d+\]")
 _PATH_TOKEN = PATH_TOKEN
 
 CASE_DIR = Path(__file__).parent / "testcases"
 
+# 步骤间最小间隔：避免连续发帧导致桩处理不过来而掉线
+STEP_GAP_SECONDS = 0.1
+
+# 最近一次发送动作的报文序号：Wait 步骤用它作扫描基线（捕获动作触发后立即到达的报文）
+_last_send_seq: dict[tuple, int] = {}
+
 _modules_cache: list[dict] | None = None
 _cases_cache: dict[str, dict] = {}
 
-_TIME_TOKEN = re.compile(r"<NOW(?:(?P<sign>[+-])(?P<num>\d+)(?P<unit>[mhd]))?>")
+# 用例录入值缓存：{(cp, case_id): {field: value}}（供 <UNIT_NOT_ALLOWED> 等动态占位符使用）
+_case_inputs: dict[tuple, dict] = {}
+
+_TIME_TOKEN = re.compile(r"<NOW(?:(?P<sign>[+-])(?P<num>\d+)(?P<unit>[smhd]))?>")
 
 
 # ==================== 用例加载 ====================
@@ -102,6 +134,8 @@ def list_modules() -> list[dict]:
                         "priority": c.get("priority", "P1"),
                         "core": bool(c.get("core")),
                         "precondition": c.get("precondition", ""),
+                        "desc": c.get("desc", ""),
+                        "confirm": bool(c.get("confirmPrecondition")),
                         "stepCount": len(c.get("steps", [])),
                     }
                     for c in g["cases"]
@@ -129,7 +163,8 @@ def _resolve_time(text: str) -> str:
             return _now_iso()
         num = int(m.group("num"))
         unit = m.group("unit")
-        delta = {"m": timedelta(minutes=num), "h": timedelta(hours=num), "d": timedelta(days=num)}[unit]
+        delta = {"s": timedelta(seconds=num), "m": timedelta(minutes=num),
+                 "h": timedelta(hours=num), "d": timedelta(days=num)}[unit]
         if m.group("sign") == "-":
             delta = -delta
         return (datetime.now(timezone.utc) + delta).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -173,6 +208,9 @@ async def resolve_payload(payload, charge_box_id: str) -> tuple[object, str | No
 
     def walk(obj):
         if isinstance(obj, str):
+            # 独占的 <TXID> 直接解析为整数（避免 transactionId 变成字符串）
+            if tx_resolved and obj.strip() == "<TXID>":
+                return tx_id
             s = _resolve_time(obj)
             if "<TXID>" in s and tx_resolved:
                 s = s.replace("<TXID>", str(tx_id))
@@ -254,6 +292,11 @@ def _check_expect(spec: dict, resp) -> tuple[bool, str]:
         return ok, detail if ok else f"期望{'CALLERROR' if want else 'CALLRESULT'}，实际{detail}"
 
     expect = spec.get("expect") or {}
+    if spec.get("expectAny"):
+        # 收到应答即通过（CALLRESULT/CALLERROR 均可）
+        if is_error:
+            return True, f"收到应答（CALLERROR {resp.error_code}）"
+        return True, "收到应答"
     if is_error:
         if not expect:
             return True, f"CALLERROR {resp.error_code}"
@@ -289,15 +332,42 @@ async def _eval_window_assertions(handler, spec: dict, start_seq: int) -> list[d
     for cfg, default in ((find_cfg, 20), (absent_cfg, 20), (meter_cfg, 60)):
         if cfg:
             windows.append(float(cfg.get("window", default)))
-    await asyncio.sleep(max(windows))
+    total = max(windows)
+
+    # 只做“出现即通过”（find）时提前结束：命中就停，不傻等满窗口
+    if find_cfg and not (absent_cfg or meter_cfg):
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + total
+        while True:
+            msgs = _scan_inbound(handler.id, start_seq, find_cfg.get("action", ""))
+            if any(_match_payload(m.payload, find_cfg.get("match") or {}) for m in msgs):
+                break
+            if loop.time() >= deadline:
+                break
+            await asyncio.sleep(1.0)
+    else:
+        await asyncio.sleep(total)
 
     results = []
     if find_cfg:
-        msgs = _scan_inbound(handler.id, start_seq, find_cfg.get("action", ""))
+        action = find_cfg.get("action", "")
+        msgs = _scan_inbound(handler.id, start_seq, action)
         hits = [m for m in msgs if _match_payload(m.payload, find_cfg.get("match") or {})]
         ok = bool(hits)
-        detail = f"命中 {len(hits)} 条" + (f"（首条 {hits[0].timestamp}）" if hits else
-                                            f"，{int(find_cfg.get('window', 20))}s 内未出现匹配报文")
+        if hits:
+            detail = f"命中 {len(hits)} 条（首条 {hits[0].timestamp}）"
+        elif msgs:
+            # 有同类报文但字段不匹配：直接给出每个字段的期望/实际值
+            p = msgs[0].payload if isinstance(msgs[0].payload, dict) else {}
+            diffs = []
+            for k, want in (find_cfg.get("match") or {}).items():
+                got = resolve_path(p, k)
+                if got != want:
+                    diffs.append(f"{k} 期望 {want!r}，实际 {got!r}")
+            detail = (f"收到 {len(msgs)} 条 {action}，字段不符：" + "；".join(diffs[:4]))\
+                if diffs else f"收到 {len(msgs)} 条 {action}，但字段不匹配（期望 {find_cfg.get('match')}）"
+        else:
+            detail = f"{int(find_cfg.get('window', 20))}s 内无 {action} 报文"
         results.append({"type": "find", "ok": ok, "detail": detail})
 
     if absent_cfg:
@@ -325,8 +395,8 @@ async def _eval_window_assertions(handler, spec: dict, start_seq: int) -> list[d
                     except (TypeError, ValueError):
                         continue
         if not values:
-            results.append({"type": "meter", "ok": None,
-                            "detail": f"窗口内无 {measurand} 采样，需人工确认"})
+            results.append({"type": "meter", "ok": False,
+                            "detail": f"窗口内无 {measurand} 采样（检查桩是否上报该测点/是否在充电）"})
         else:
             agg = meter_cfg.get("agg", "max")
             v = {"max": max(values), "min": min(values),
@@ -368,12 +438,57 @@ def submit_input(charge_box_id: str, case_id: str, step_index: int, values: dict
     if fut and not fut.done():
         fut.set_result(values or {})
         return {"ok": True, "mode": "batch"}
-    return {
-        "ok": True,
-        "mode": "manual",
-        "result": {"action": "Prompt", "ok": None,
-                   "detail": f"已录入: {pretty}", "inputs": values or {}, "assertions": []},
-    }
+
+    # 手动模式：根据用例定义评估录入值
+    spec = {}
+    case = get_case(case_id)
+    if case:
+        steps = case.get("steps", [])
+        if 0 <= step_index < len(steps):
+            spec = steps[step_index]
+    judged = _eval_prompt(spec, values or {})
+    if judged:
+        result = {"action": "Prompt", "ok": judged["ok"], "detail": judged["detail"],
+                  "inputs": values or {},
+                  "assertions": [{"type": "input", "ok": judged["ok"], "detail": judged["detail"]}]}
+    else:
+        result = {"action": "Prompt", "ok": None,
+                  "detail": f"已录入: {pretty}", "inputs": values or {}, "assertions": []}
+    return {"ok": True, "mode": "manual", "result": result}
+
+
+def _eval_prompt(spec: dict, values: dict) -> dict | None:
+    """录入值判定：expectInput = {field, eq/le/ge}
+
+    返回 None 表示该步骤不判定（仅记录）
+    """
+    exp = (spec or {}).get("expectInput")
+    if not exp:
+        return None
+    field = exp.get("field") or "value"
+    raw = (values or {}).get(field)
+    checks, ok = [], True
+    try:
+        num = float(raw)
+    except (TypeError, ValueError):
+        num = None
+    if "eq" in exp:
+        want = exp["eq"]
+        checks.append(f"={want}")
+        if num is not None and isinstance(want, (int, float)):
+            if abs(num - float(want)) > 1e-9:
+                ok = False
+        elif str(raw).strip() != str(want).strip():
+            ok = False
+    if "le" in exp:
+        checks.append(f"≤{exp['le']}")
+        if num is None or num > float(exp["le"]):
+            ok = False
+    if "ge" in exp:
+        checks.append(f"≥{exp['ge']}")
+        if num is None or num < float(exp["ge"]):
+            ok = False
+    return {"ok": ok, "detail": f"录入 {field}={raw}（{'/'.join(checks) or '无判定'}）"}
 
 
 async def _exec_action(handler, case_id: str, spec: dict, step_index: int = 0, wait_input: bool = True) -> dict:
@@ -386,10 +501,13 @@ async def _exec_action(handler, case_id: str, spec: dict, step_index: int = 0, w
     """
     action = spec["action"]
 
-    # Prompt：实桩数据录入
+    # Prompt：实桩数据录入 / 操作提示
     if action == "Prompt":
         icfg = spec.get("input") or {}
-        fields = icfg.get("fields") or [{"name": "value", "label": "实测值"}]
+        if "fields" in icfg:
+            fields = icfg.get("fields") or []   # 显式空列表 = 纯提示，无需录入
+        else:
+            fields = [{"name": "value", "label": "实测值"}]
         info = {
             "caseId": case_id,
             "stepIndex": step_index,
@@ -404,23 +522,61 @@ async def _exec_action(handler, case_id: str, spec: dict, step_index: int = 0, w
         _pending_inputs[key] = fut
         _pending_specs[key] = info
         try:
-            values = await fut
+            while True:
+                try:
+                    values = await asyncio.wait_for(asyncio.shield(fut), timeout=1.0)
+                    break
+                except asyncio.TimeoutError:
+                    # 等录入期间检查连接：桩断线则不再傻等用户
+                    if not conn_alive(handler):
+                        return {"action": "Prompt", "ok": False, "connLost": True,
+                                "error": "桩已离线，录入步骤中止"}
         finally:
             _pending_inputs.pop(key, None)
             _pending_specs.pop(key, None)
         pretty = ", ".join(f"{k}={v}" for k, v in values.items())
-        return {"action": "Prompt", "ok": None, "detail": f"已录入: {pretty}",
-                "inputs": values, "assertions": []}
+        _case_inputs[(handler.id, case_id)] = dict(values)
+        judged = _eval_prompt(spec, values)
+        if judged:
+            res = {"action": "Prompt", "ok": judged["ok"], "detail": judged["detail"],
+                   "inputs": values,
+                   "assertions": [{"type": "input", "ok": judged["ok"], "detail": judged["detail"]}]}
+        else:
+            res = {"action": "Prompt", "ok": None, "detail": (f"已录入: {pretty}" if pretty else "已确认"),
+                   "inputs": values, "assertions": []}
+        if spec.get("neutral"):
+            res["neutral"] = True
+        return res
 
     timeout = float(spec.get("timeout", 10))
+    if spec.get("allowTimeout"):
+        timeout = 30.0   # 允许无应答的步骤统一等 30 秒再判定
     start_seq = _current_seq()
+    prev_send_seq = _last_send_seq.get((handler.id, case_id))
     has_window = any(spec.get(k) for k in ("expectFind", "expectAbsent", "expectMeter"))
-    has_expect = bool(spec.get("expect")) or "expectCallError" in spec
+    has_expect = bool(spec.get("expect")) or "expectCallError" in spec or bool(spec.get("expectAny"))
     record_only = spec.get("judge") == "record" or (not has_expect and not has_window)
 
-    # Wait 伪动作：只等待并评估窗口断言
+    # Wait 伪动作：纯等待（seconds）或等待并评估窗口断言
     if action == "Wait":
-        assertions = await _eval_window_assertions(handler, spec, start_seq)
+        wait_seconds = spec.get("seconds")
+        if wait_seconds:
+            total_s = float(wait_seconds)
+            remaining = total_s
+            while remaining > 0:
+                await asyncio.sleep(min(1.0, remaining))
+                remaining -= 1.0
+                if not conn_alive(handler):
+                    return {"action": "Wait", "ok": False, "connLost": True,
+                            "error": "桩已离线，等待中止"}
+            return {"action": "Wait", "ok": None, "neutral": True, "detail": f"等待 {int(total_s)}s 完成",
+                    "assertions": [], "elapsedMs": int(total_s * 1000)}
+        # 扫描基线：优先从上一次发送动作的时刻算起，
+        # 否则桩对上一步的主动上报（如 StatusNotification）会落在本步基线之前被漏掉
+        wait_base = start_seq
+        if spec.get("expectFind") and not (spec.get("expectAbsent") or spec.get("expectMeter")) and prev_send_seq is not None:
+            wait_base = prev_send_seq
+        assertions = await _eval_window_assertions(handler, spec, wait_base)
         if record_only or not assertions:
             ok = None
         elif any(a["ok"] is None for a in assertions):
@@ -430,20 +586,49 @@ async def _exec_action(handler, case_id: str, spec: dict, step_index: int = 0, w
         return {"action": "Wait", "ok": ok, "detail": "等待完成",
                 "assertions": assertions, "elapsedMs": 0}
 
+    # <UNIT_NOT_ALLOWED>：根据录入的允许单位，自动选一个不在列表中的单位
+    if "<UNIT_NOT_ALLOWED>" in json.dumps(spec.get("payload") or {}, ensure_ascii=False):
+        allowed_raw = (_case_inputs.get((handler.id, case_id)) or {}).get("allowed_units", "")
+        allowed = {t.upper() for t in re.split(r"[,\s]+", str(allowed_raw)) if t}
+        candidates = [u for u in ("A", "W") if u not in allowed]
+        if not candidates:
+            return {"action": action, "ok": None, "neutral": True,
+                    "detail": "允许单位已包含 A 和 W，无非法单位可下发（用例不适用）"}
+        spec = dict(spec)
+        spec["payload"] = json.loads(json.dumps(spec["payload"], ensure_ascii=False)
+                                     .replace("<UNIT_NOT_ALLOWED>", candidates[0]))
+
     payload, err = await resolve_payload(spec.get("payload", {}), handler.id)
     if err:
         return {"action": action, "ok": False, "error": err}
+    # 发送前确认连接还在，避免对着死连接空转刷错
+    if not conn_alive(handler):
+        return {"action": action, "ok": False, "payload": payload, "connLost": True,
+                "error": "桩已离线，报文未发送（连接已断开）"}
 
     msg = Call(unique_id=case_id, action=action, payload=payload)
     started = datetime.now(timezone.utc)
+    _last_send_seq[(handler.id, case_id)] = start_seq
     try:
         async with handler._call_lock:
             await handler._send(msg.to_json())
             resp = await handler._get_specific_response(case_id, timeout)
     except asyncio.TimeoutError:
+        if spec.get("allowTimeout"):
+            # 允许无应答（如超限/非法报文桩直接丢弃的场景）
+            return {"action": action, "ok": True, "detail": "无应答（符合预期）",
+                    "payload": payload,
+                    "assertions": [{"type": "timeout", "ok": True, "detail": "无应答，已在允许范围"}],
+                    "elapsedMs": int((datetime.now(timezone.utc) - started).total_seconds() * 1000)}
         return {"action": action, "ok": False, "error": f"等待应答超时（{timeout}s）",
                 "payload": payload}
     except Exception as e:
+        from websockets.exceptions import ConnectionClosed
+        if isinstance(e, ConnectionClosed):
+            # 断链单独处理：一条可读错误，不打包栈
+            logger.warning(f"[{handler.id}] 用例 {case_id} 步骤失败：{conn_error_text(e)}")
+            return {"action": action, "ok": False, "payload": payload, "connLost": True,
+                    "error": conn_error_text(e)}
         logger.exception(f"[{handler.id}] 测试动作执行异常")
         return {"action": action, "ok": False, "error": f"发送失败: {e}", "payload": payload}
 
@@ -454,7 +639,11 @@ async def _exec_action(handler, case_id: str, spec: dict, step_index: int = 0, w
     else:
         actual = resp.payload if isinstance(resp, CallResult) else {}
 
-    assertions = await _eval_window_assertions(handler, spec, start_seq)
+    # 应答本身就不符预期时不再等窗口（如 RemoteStart 回 Rejected），直接判失败
+    if expect_ok:
+        assertions = await _eval_window_assertions(handler, spec, start_seq)
+    else:
+        assertions = []
     if record_only:
         ok = None
     elif not expect_ok:
@@ -486,6 +675,8 @@ async def _run_steps(handler, case_id: str, steps: list[dict]) -> list[dict]:
         # 前置/清理仅在明确失败时中止（ok=None 为仅记录，不阻塞）
         if spec.get("stopOnFail", True) and r["ok"] is False:
             break
+        if not r.get("connLost"):
+            await asyncio.sleep(max(STEP_GAP_SECONDS, float(spec.get("delay", 0) or 0)))
     return results
 
 
@@ -555,6 +746,11 @@ def get_step_job(charge_box_id: str, job_id: str) -> dict:
     return {"running": st["running"], "result": st["result"], "error": st["error"]}
 
 
+def get_case_result(charge_box_id: str, case_id: str) -> dict | None:
+    """取已执行用例的结果（常驻内存，直到清除；不随新批跑重置）"""
+    return (_case_results.get(charge_box_id) or {}).get(case_id)
+
+
 async def run_cleanup(handler, case_id: str) -> dict:
     case = get_case(case_id)
     if not case:
@@ -568,6 +764,12 @@ async def run_cleanup(handler, case_id: str) -> dict:
 
 _batch_states: dict[str, dict] = {}
 _batch_tasks: dict[str, asyncio.Task] = {}
+# 用例结果常驻存储：{charge_box_id: {case_id: result}}（与批跑任务解耦，只有清除才删）
+_case_results: dict[str, dict[str, dict]] = {}
+
+
+def _store_case_result(charge_box_id: str, case_id: str, result: dict) -> None:
+    _case_results.setdefault(charge_box_id, {})[case_id] = result
 
 
 def get_batch_state(charge_box_id: str) -> dict:
@@ -577,26 +779,29 @@ def get_batch_state(charge_box_id: str) -> dict:
 def batch_status(charge_box_id: str) -> dict:
     """给前端的批量状态摘要（不含报文正文）"""
     st = _batch_states.get(charge_box_id)
-    if not st:
-        return {"running": False, "total": 0, "done": 0, "current": "", "results": {}}
     summary = {
         cid: {
             "status": r["status"],
             "failed": len(r.get("failedSteps", [])),
             "title": r.get("title", ""),
         }
-        for cid, r in st["results"].items()
+        for cid, r in (_case_results.get(charge_box_id) or {}).items()
     }
+    if not st:
+        return {"running": False, "total": 0, "done": 0, "current": "",
+                "aborted": False, "abortReason": None, "results": summary}
     return {
         "running": st["running"],
         "paused": st.get("paused", False),
         "aborted": st.get("aborted", False),
+        "abortReason": st.get("abortReason"),
         "total": st["total"],
         "done": st["done"],
         "current": st.get("current", ""),
         "startedAt": st.get("startedAt"),
         "finishedAt": st.get("finishedAt"),
         "awaitInput": pending_input_info(charge_box_id),
+        "awaitConfirm": st.get("awaitConfirm"),
         "live": st.get("live"),
         "results": summary,
     }
@@ -610,7 +815,7 @@ async def start_batch(handler, case_ids: list[str]) -> dict:
     if not valid:
         return {"ok": False, "error": "没有可执行的用例"}
     state = {"running": True, "paused": False, "aborted": False, "total": len(valid), "done": 0,
-             "current": "", "results": {}, "startedAt": _now_iso(), "finishedAt": None}
+             "current": "", "startedAt": _now_iso(), "finishedAt": None}
     _batch_states[handler.id] = state
     _batch_tasks[handler.id] = asyncio.create_task(_run_batch(handler, valid, state))
     logger.info(f"[{handler.id}] 批量测试启动：{len(valid)} 条")
@@ -624,6 +829,7 @@ def pause_batch(charge_box_id: str) -> dict:
         return {"ok": False, "error": "当前没有运行的批量测试"}
     st["paused"] = True
     st["aborted"] = True
+    st["abortReason"] = "用户手动终止"
     task = _batch_tasks.get(charge_box_id)
     if task and not task.done():
         task.cancel()
@@ -635,7 +841,33 @@ def clear_batch(charge_box_id: str) -> dict:
     if st and st.get("running"):
         return {"ok": False, "error": "运行中不能清除结果"}
     _batch_states.pop(charge_box_id, None)
+    _case_results.pop(charge_box_id, None)
     return {"ok": True}
+
+
+def mark_offline(charge_box_id: str, reason: str = "桩已离线（连接断开），测试中止") -> None:
+    """桩断开时通知正在运行的批跑，尽快停止（不等下一个发送失败）"""
+    st = _batch_states.get(charge_box_id)
+    if st and st.get("running"):
+        st["aborted"] = True
+        st["abortReason"] = reason
+        # 正在等确认？直接按“跳过”结束等待，避免挂死
+        fut = st.get("confirmFuture")
+        if fut and not fut.done():
+            fut.set_result(False)
+
+
+def batch_confirm(charge_box_id: str, case_id: str, ok: bool) -> dict:
+    """批跑运行到需确认用例时，用户确认/跳过"""
+    st = _batch_states.get(charge_box_id)
+    if not st or not st.get("running"):
+        return {"ok": False, "error": "当前没有运行的批量测试"}
+    info = st.get("awaitConfirm")
+    fut = st.get("confirmFuture")
+    if not info or not fut or fut.done() or info.get("caseId") != case_id:
+        return {"ok": False, "error": "没有等待确认的用例"}
+    fut.set_result(bool(ok))
+    return {"ok": True, "continue": bool(ok)}
 
 
 async def _run_batch(handler, case_ids: list[str], state: dict):
@@ -643,9 +875,46 @@ async def _run_batch(handler, case_ids: list[str], state: dict):
         for cid in case_ids:
             if state.get("paused"):
                 break
+            # 连接已断：中止批跑，不再对死连接空转
+            if not conn_alive(handler):
+                state["aborted"] = True
+                state["abortReason"] = "桩已离线（连接断开），测试中止"
+                logger.warning(f"[{handler.id}] 批量测试中止：桩已离线")
+                break
             case = get_case(cid)
             if not case:
                 continue
+
+            # 需要实桩前置条件的用例：运行到这里暂停，等前端确认
+            if case.get("confirmPrecondition"):
+                state["awaitConfirm"] = {
+                    "caseId": cid,
+                    "title": case.get("title", ""),
+                    "precondition": case.get("precondition", ""),
+                }
+                state["current"] = cid
+                fut = asyncio.get_running_loop().create_future()
+                state["confirmFuture"] = fut
+                try:
+                    confirmed = await fut
+                finally:
+                    state["awaitConfirm"] = None
+                    state["confirmFuture"] = None
+                if not confirmed:
+                    _store_case_result(handler.id, cid, {
+                        "caseId": cid, "title": case.get("title", ""),
+                        "module": case.get("module", ""), "group": case.get("group", ""),
+                        "priority": case.get("priority", ""), "status": "skipped",
+                        "startedAt": _now_iso(), "finishedAt": _now_iso(),
+                        "setup": [], "steps": [], "cleanup": [],
+                        "failedSteps": [], "messages": [],
+                    })
+                    state["done"] += 1
+                    logger.info(f"[{handler.id}] 用例 {cid}: 已跳过（前置条件未确认）")
+                    continue
+
+            if state.get("aborted"):
+                break
             state["current"] = cid
             try:
                 result = await _run_case(handler, case, state)
@@ -656,9 +925,15 @@ async def _run_batch(handler, case_ids: list[str], state: dict):
                 result = {"caseId": cid, "title": case.get("title", ""),
                           "status": "error", "failedSteps": [{"title": "执行异常", "detail": str(e)}],
                           "setup": [], "steps": [], "cleanup": [], "messages": []}
-            state["results"][cid] = result
+            _store_case_result(handler.id, cid, result)
             state["done"] += 1
             logger.info(f"[{handler.id}] 用例 {cid}: {result['status']}")
+            # 用例执行中连接断开：中止后续用例
+            if not conn_alive(handler):
+                state["aborted"] = True
+                state["abortReason"] = "桩已离线（连接断开），测试中止"
+                logger.warning(f"[{handler.id}] 批量测试中止：桩已离线")
+                break
     except asyncio.CancelledError:
         # 暂停 = 强制终止，当前未完成用例的结果不保留
         state["aborted"] = True
@@ -683,30 +958,41 @@ async def _run_case(handler, case: dict, state: dict | None = None) -> dict:
                 "ok": r.get("ok"), "detail": r.get("detail"), "error": r.get("error"),
                 "assertions": r.get("assertions") or [], "elapsedMs": r.get("elapsedMs")}
 
-    live = {"caseId": cid, "setup": [], "steps": []}
+    live = {"caseId": cid, "setup": [], "steps": [], "currentSetup": None, "currentStep": None}
     if state is not None:
         state["live"] = live
 
     setup_results: list[dict] = []
     blocked = False
     for i, spec in enumerate(case.get("setup", [])):
+        live["currentSetup"] = i
         r = await _exec_action(handler, cid, spec, step_index=i, wait_input=True)
         r["index"] = i
         r["title"] = spec.get("title", "")
         setup_results.append(r)
         live["setup"].append(_brief(r))
+        if r.get("connLost"):
+            blocked = True
+            break
         if r["ok"] is False and spec.get("stopOnFail", True):
             blocked = True
             break
+        await asyncio.sleep(max(STEP_GAP_SECONDS, float(spec.get("delay", 0) or 0)))
+    live["currentSetup"] = None
 
     step_results: list[dict] = []
     if not blocked:
         for i, spec in enumerate(case.get("steps", [])):
+            live["currentStep"] = i
             r = await _exec_action(handler, cid, spec, step_index=i, wait_input=True)
             r["index"] = i
             r["title"] = spec.get("title", "")
             step_results.append(r)
             live["steps"].append(_brief(r))
+            if r.get("connLost"):
+                break
+            await asyncio.sleep(max(STEP_GAP_SECONDS, float(spec.get("delay", 0) or 0)))
+    live["currentStep"] = None
 
     cleanup_results = await _run_steps(handler, cid, case.get("cleanup", []))
     end_seq = _current_seq()
@@ -714,7 +1000,10 @@ async def _run_case(handler, case: dict, state: dict | None = None) -> dict:
     messages = []
     try:
         for m in list(message_bus._message_history):
-            if m.uid != cid or not (start_seq < m.seq <= end_seq):
+            if not (start_seq < m.seq <= end_seq):
+                continue
+            # 测试相关的报文：本次用例的 CALL/应答，以及桩主动上报的 CALL（如 StatusNotification）
+            if m.uid != cid and not (m.direction == "IN" and str(m.action).endswith("(CALL)")):
                 continue
             messages.append({
                 "timestamp": m.timestamp, "direction": m.direction,
@@ -726,10 +1015,11 @@ async def _run_case(handler, case: dict, state: dict | None = None) -> dict:
     if blocked:
         status = "blocked"
     else:
-        vals = [r.get("ok") for r in step_results]
+        # 纯等待步骤（neutral）不参与结论判定
+        vals = [r.get("ok") for r in step_results if not r.get("neutral")]
         if any(v is False for v in vals):
             status = "fail"
-        elif step_results and all(v is not None for v in vals) and any(v is True for v in vals):
+        elif vals and all(v is not None for v in vals) and any(v is True for v in vals):
             status = "pass"
         else:
             status = "manual"
@@ -768,13 +1058,14 @@ async def _run_case(handler, case: dict, state: dict | None = None) -> dict:
 
 # ==================== 结果导出 ====================
 
-_STATUS_TEXT = {"pass": "通过", "fail": "不通过", "manual": "需人工确认", "blocked": "前置失败", "error": "执行异常"}
+_STATUS_TEXT = {"pass": "通过", "fail": "不通过", "manual": "需人工确认", "blocked": "前置失败",
+                "error": "执行异常", "skipped": "已跳过"}
 
 
 def build_export(charge_box_id: str) -> tuple[bytes, str] | None:
     """生成导出 Excel：每个用例一个 sheet，包含步骤/未通过步骤/报文"""
-    st = _batch_states.get(charge_box_id)
-    if not st or not st.get("results"):
+    results = _case_results.get(charge_box_id) or {}
+    if not results:
         return None
 
     import io
@@ -805,7 +1096,7 @@ def build_export(charge_box_id: str) -> tuple[bytes, str] | None:
     wb = Workbook()
     wb.remove(wb.active)
 
-    for cid, res in st["results"].items():
+    for cid, res in results.items():
         ws = wb.create_sheet(title=cid[:31])
         ws.column_dimensions["A"].width = 8
         ws.column_dimensions["B"].width = 34
