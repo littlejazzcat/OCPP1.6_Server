@@ -1,6 +1,8 @@
 """REST API 端点"""
 
 import asyncio
+import csv
+import io
 import json
 import logging
 import os
@@ -12,21 +14,23 @@ import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
-from fastapi import Body, Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 from fastapi.responses import Response
 from packaging.version import Version
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .app import app
-from config import VERSION, settings
+from config import VERSION
 from models.database import async_session, get_session
 from models.schema import ChargePoint, Transaction, OcppTag, Connector, MeterValue
 from services import cp_service, auth_service, transaction_service
-from ocpp_server.server import get_connection, get_online_charge_points
+from ocpp_server.server import get_connection, get_online_charge_points, get_version
+from ocpp_server import protocol as ocpp_protocol
 from ocpp_server.message_bus import get_history_page
-from ocpp_server import handler_config, message_config, netcheck, test_runner
+from ocpp_server import handler_config, message_config, test_session
 
 REPO = "littlejazzcat/OCPP1.6_Server"
 GITEE_REPO = "littlejazzcat/OCPP1.6_Server"
@@ -59,17 +63,39 @@ if os.path.exists(_update_flag):
 
 # ==================== 充电桩 API ====================
 
+def _version_of(charge_box_id: str) -> str:
+    """该桩协商到的协议版本；从未连过按默认 1.6"""
+    return get_version(charge_box_id) or ocpp_protocol.DEFAULT_VERSION
+
+
 @app.get("/api/charge-points")
 async def api_list_charge_points():
     async with async_session() as db:
         cps = await cp_service.list_all(db)
     return [{"id": cp.id, "charge_box_id": cp.charge_box_id, "vendor": cp.vendor, "model": cp.model,
-             "online": cp.online, "last_heartbeat": cp.last_heartbeat.isoformat() if cp.last_heartbeat else None} for cp in cps]
+             # 从没连过的桩协商不出协议版本，返回 null 而不是猜一个 1.6
+             "online": cp.online, "version": get_version(cp.charge_box_id),
+             "last_heartbeat": cp.last_heartbeat.isoformat() if cp.last_heartbeat else None} for cp in cps]
 
 
 @app.get("/api/charge-points/online")
 async def api_online_charge_points():
-    return {"online": get_online_charge_points()}
+    ids = get_online_charge_points()
+    return {"online": ids, "versions": {i: _version_of(i) for i in ids}}
+
+
+@app.get("/api/charge-points/{charge_box_id}/protocol")
+async def api_cp_protocol(charge_box_id: str):
+    """该桩协商到的版本，以及这个版本可下发的动作（按功能块分组）
+
+    samples 给每个动作一个能直接通过校验的示例 payload，界面按钮点开时预填。
+    """
+    version = _version_of(charge_box_id)
+    actions = ocpp_protocol.request_actions(version)
+    return {"version": version, "online": get_connection(charge_box_id) is not None,
+            "groups": ocpp_protocol.action_groups(version),
+            "actions": actions,
+            "samples": {a: ocpp_protocol.action_sample(version, a) for a in actions}}
 
 
 # ==================== 远程操作 API ====================
@@ -106,8 +132,7 @@ async def api_change_config(charge_box_id: str, key: str, value: str):
 async def api_get_config(charge_box_id: str, key: str = ""):
     handler = get_connection(charge_box_id)
     if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
-    keys = [k.strip() for k in key.split(",") if k.strip()] if key else []
-    keys = keys or None
+    keys = [k.strip() for k in key.split(",") if k.strip()] if key else None
     try:
         result = await handler.send_get_configuration(keys)
     except Exception as e:
@@ -254,6 +279,11 @@ async def api_reserve_now(charge_box_id: str, connector_id: int, expiry_date: st
 
 @app.post("/api/charge-points/{charge_box_id}/raw-send")
 async def api_raw_send(charge_box_id: str, data: str):
+    # 闸门：裸发帧会混进正在执行的测试报文流，可能被 waitConf/waitRequest 匹配到而改变判定
+    active = test_session.get_active()
+    if active is not None:
+        raise HTTPException(status_code=409,
+                            detail=f"测试进行中（{active.case_id}），已阻止裸发帧")
     handler = get_connection(charge_box_id)
     if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
     await handler.send_raw(data)
@@ -329,7 +359,7 @@ async def api_messages(offset: int = 0, limit: int = 10):
     page = get_history_page(offset=offset, limit=limit)
     return {"messages": [{"seq": m.seq, "charge_box_id": m.charge_box_id, "direction": m.direction,
              "action": m.action, "payload": m.payload, "timestamp": m.timestamp, "msg_type": m.msg_type,
-             "uid": m.uid}
+             "raw": m.raw}
             for m in page["messages"]], "total": page["total"], "has_newer": page["has_newer"], "has_older": page["has_older"]}
 
 
@@ -352,6 +382,64 @@ async def api_clear_raw_messages():
     from ocpp_server.message_bus import clear_raw_history
     clear_raw_history()
     return {"cleared": True}
+
+
+@app.get("/api/export/messages")
+async def api_export_messages(charge_box_id: str = "", format: str = "txt", kind: str = "log",
+                              style: str = "raw"):
+    """导出报文：kind=log 处理后报文 / raw 原始报文；style=raw 原文 / summary 梳理；
+    format=txt/csv/xlsx"""
+    from ocpp_server.message_bus import get_all_history, get_raw_history
+    from services.xlsx_writer import build_xlsx
+
+    tags = {2: "CALL", 3: "CALLRESULT", 4: "CALLERROR"}
+
+    def content(msg_type, payload, raw):
+        if style == "summary":
+            try:
+                body = json.dumps(payload, ensure_ascii=False)
+            except Exception:
+                body = str(payload)
+            return f"[{tags.get(msg_type, 'OTHER')}] {body}"
+        return raw or (json.dumps(payload, ensure_ascii=False) if payload is not None else "")
+
+    if kind == "raw":
+        entries = [e for e in get_raw_history()
+                   if not charge_box_id or e.get("charge_box_id") == charge_box_id]
+        header = ["时间", "充电桩", "方向", "报文内容"]
+        rows = [[e.get("timestamp", ""), e.get("charge_box_id", ""),
+                 "发送" if e.get("direction") == "OUT" else "接收", e.get("raw", "")]
+                for e in entries]
+        txt = "\n".join(f'{e.get("timestamp", "")} [{e.get("charge_box_id", "")}] '
+                        f'{"▶" if e.get("direction") == "OUT" else "◀"} {e.get("raw", "")}'
+                        for e in entries)
+        prefix = "ocpp_raw"
+    else:
+        entries = [m for m in get_all_history()
+                   if not charge_box_id or m.charge_box_id == charge_box_id]
+        header = ["时间", "充电桩", "方向", "类型", "动作", "报文内容"]
+        rows = [[m.timestamp, m.charge_box_id, "发送" if m.direction == "OUT" else "接收",
+                 {2: "请求", 3: "回复", 4: "错误"}.get(m.msg_type, "其他"), m.action,
+                 content(m.msg_type, m.payload, m.raw)] for m in entries]
+        txt = "\n".join(f'{m.timestamp} [{m.charge_box_id}] {"▶" if m.direction == "OUT" else "◀"} '
+                        f'{content(m.msg_type, m.payload, m.raw)}' for m in entries)
+        prefix = "ocpp_log"
+
+    stamp = datetime.now().strftime("%Y%m%d%H%M%S")
+    filename = f'{prefix}_{charge_box_id or "all"}_{stamp}.{format}'
+    headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"}
+    if format == "csv":
+        buf = io.StringIO()
+        csv.writer(buf).writerows([header] + rows)
+        return Response(content="﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",
+                        headers=headers)
+    if format == "xlsx":
+        body = build_xlsx([{"name": "报文", "rows": [header] + rows,
+                            "widths": [20, 14, 6, 8, 24, 90, 60]}])
+        return Response(content=body,
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers=headers)
+    return Response(content="﻿" + txt, media_type="text/plain; charset=utf-8", headers=headers)
 
 
 @app.delete("/api/transactions")
@@ -522,6 +610,61 @@ async def api_send_configured(charge_box_id: str, action: str):
     return {"status": getattr(resp, "status", None) or "sent"}
 
 
+# ==================== 自定义报文（每命令可选） ====================
+
+@app.post("/api/message-config/{action}/validate")
+async def api_validate_custom_message(action: str, request: Request, version: str = ""):
+    """校验自定义报文：自动调整格式并返回每处不符的字段与原因
+
+    version 缺省按 1.6；2.0.1 的桩由 send-custom 自动带上。
+    """
+    body = await request.json()
+    ver = version or (body.get("version") if isinstance(body, dict) else "") or "1.6"
+    if not ocpp_protocol.has_action(ver, action):
+        raise HTTPException(status_code=404,
+                            detail=f"OCPP {ver} 没有 {action} 这个请求报文")
+    raw = body.get("payload") if isinstance(body, dict) else body
+    allow_extra = bool(body.get("allow_extra")) if isinstance(body, dict) else False
+    allow_missing = bool(body.get("allow_missing")) if isinstance(body, dict) else False
+    allow_type_change = bool(body.get("allow_type_change")) if isinstance(body, dict) else False
+    allow_invalid_value = bool(body.get("allow_invalid_value")) if isinstance(body, dict) else False
+    return message_config.validate_custom_message(
+        action, raw, allow_extra=allow_extra, allow_missing=allow_missing,
+        allow_type_change=allow_type_change, allow_invalid_value=allow_invalid_value,
+        version=ver)
+
+
+@app.post("/api/charge-points/{charge_box_id}/send-custom")
+async def api_send_custom(charge_box_id: str, action: str, request: Request):
+    """校验通过后发送自定义 CALL 报文"""
+    handler = get_connection(charge_box_id)
+    if handler is None: raise HTTPException(status_code=404, detail="Charge point not online")
+    version = getattr(handler, "version", "1.6")
+    if not ocpp_protocol.has_action(version, action):
+        raise HTTPException(status_code=400,
+                            detail=f"OCPP {version} 没有 {action} 这个请求报文")
+    body = await request.json()
+    raw = body.get("payload") if isinstance(body, dict) else body
+    allow_extra = bool(body.get("allow_extra")) if isinstance(body, dict) else False
+    allow_missing = bool(body.get("allow_missing")) if isinstance(body, dict) else False
+    allow_type_change = bool(body.get("allow_type_change")) if isinstance(body, dict) else False
+    allow_invalid_value = bool(body.get("allow_invalid_value")) if isinstance(body, dict) else False
+    allow_json_error = bool(body.get("allow_json_error")) if isinstance(body, dict) else False
+    result = message_config.validate_custom_message(
+        action, raw, allow_extra=allow_extra, allow_missing=allow_missing,
+        allow_type_change=allow_type_change, allow_invalid_value=allow_invalid_value,
+        version=version)
+    if not result["ok"]:
+        if allow_json_error and any(e.get("rule") == "json" for e in result["errors"]):
+            text = raw.strip() if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
+            await handler.send_raw(text)
+            return {"status": "sent-raw", "raw": text,
+                    "note": "JSON 语法错误，已原样发送；未校验字段，无法配对充电桩应答"}
+        raise HTTPException(status_code=422, detail={"errors": result["errors"], "warnings": result["warnings"]})
+    await handler.send_custom_message(action, result["payload"])
+    return {"status": "sent", "action": action, "payload": result["payload"], "warnings": result["warnings"]}
+
+
 # ==================== 更新检测 API ====================
 
 @app.get("/api/update-notice")
@@ -589,6 +732,13 @@ async def api_download_progress():
     return {"progress": _download_progress}
 
 
+def unsafe_zip_members(names: list[str]) -> list[str]:
+    """更新包里的危险路径：绝对路径、盘符、../ 逃逸（Zip Slip）"""
+    return [n for n in names
+            if n.startswith(("/", "\\")) or ".." in n.replace("\\", "/").split("/")
+            or re.match(r"^[A-Za-z]:", n)]
+
+
 @app.post("/api/apply-update")
 async def api_apply_update():
     global _download_path
@@ -610,6 +760,10 @@ async def api_apply_update():
         if dist_new.exists():
             shutil.rmtree(dist_new, ignore_errors=True)
         with zipfile.ZipFile(_download_path, 'r') as zf:
+            # 更新包是不可信压缩包：先挡掉绝对路径 / ../ 逃逸（Zip Slip）
+            bad = unsafe_zip_members(zf.namelist())
+            if bad:
+                return {"ok": False, "error": f"更新包包含非法路径：{bad[0]}"}
             zf.extractall(dist_new)
         # 找到 ocppv16_server 目录
         extracted_dir = dist_new
@@ -645,155 +799,3 @@ del "%~f0" >nul 2>&1
         return {"ok": True, "message": "Update started"}
     except Exception as e:
         return {"ok": False, "error": str(e)}
-
-
-# ---------- 防火墙检测与放行 ----------
-
-_tls_enabled = lambda: (settings.tls_mode or "auto").strip().lower() not in (  # noqa: E731
-    "0", "off", "false", "no", "disable", "disabled")
-
-_checked_ports = lambda: ([settings.web_port, settings.ws_port] +  # noqa: E731
-                           ([settings.ws_tls_port] if _tls_enabled() and settings.ws_tls_port
-                            and settings.ws_tls_port != settings.ws_port else []))
-
-
-@app.get("/api/netcheck")
-async def api_netcheck():
-    """防火墙状态与端口放行检查（免管理员，子进程读 COM）"""
-    loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(None, lambda: netcheck.check(_checked_ports()))
-
-
-@app.post("/api/firewall/allow")
-async def api_firewall_allow():
-    """UAC 提权添加入站放行规则（阻塞直到用户确认或取消）"""
-    loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(None, lambda: netcheck.add_allow_rule(_checked_ports()))
-
-
-# ---------- 测试用例执行 ----------
-
-def _require_online_cp(charge_box_id: str):
-    cp = get_connection(charge_box_id)
-    if not cp:
-        raise HTTPException(status_code=400, detail="充电桩不在线")
-    return cp
-
-
-@app.get("/api/testcases")
-async def api_testcases():
-    """内置测试用例列表（按模块分组）"""
-    return test_runner.list_modules()
-
-
-@app.get("/api/testcases/{case_id}")
-async def api_testcase_detail(case_id: str):
-    """单条用例详情（含 setup/steps/cleanup）"""
-    case = test_runner.get_case(case_id)
-    if not case:
-        raise HTTPException(status_code=404, detail="用例不存在")
-    return case
-
-
-@app.post("/api/charge-points/{charge_box_id}/test/setup")
-async def api_test_setup(charge_box_id: str, body: dict = Body(...)):
-    """执行用例前置步骤（按顺序，任一失败即中止）"""
-    cp = _require_online_cp(charge_box_id)
-    case_id = body.get("caseId", "")
-    return await test_runner.run_setup(cp, case_id)
-
-
-@app.post("/api/charge-points/{charge_box_id}/test/step")
-async def api_test_step(charge_box_id: str, body: dict = Body(...)):
-    """执行单个测试步骤；body.async=true 时后台执行，返回 jobId"""
-    cp = _require_online_cp(charge_box_id)
-    case_id = body.get("caseId", "")
-    index = int(body.get("index", 0))
-    if body.get("async"):
-        return test_runner.start_step_job(cp, case_id, index)
-    return await test_runner.run_step(cp, case_id, index)
-
-
-@app.get("/api/charge-points/{charge_box_id}/test/job/{job_id}")
-async def api_test_job(charge_box_id: str, job_id: str):
-    """查询异步步骤任务结果"""
-    return test_runner.get_step_job(charge_box_id, job_id)
-
-
-@app.get("/api/charge-points/{charge_box_id}/test/result/{case_id}")
-async def api_test_case_result(charge_box_id: str, case_id: str):
-    """已执行用例的结果（用于切换用例后回显，直到清除测试结果）"""
-    result = test_runner.get_case_result(charge_box_id, case_id)
-    if not result:
-        raise HTTPException(status_code=404, detail="该用例暂无执行结果")
-    return result
-
-
-@app.post("/api/charge-points/{charge_box_id}/test/cleanup")
-async def api_test_cleanup(charge_box_id: str, body: dict = Body(...)):
-    """执行用例清理步骤，恢复现场"""
-    cp = _require_online_cp(charge_box_id)
-    case_id = body.get("caseId", "")
-    return await test_runner.run_cleanup(cp, case_id)
-
-
-@app.post("/api/charge-points/{charge_box_id}/test/batch-start")
-async def api_test_batch_start(charge_box_id: str, body: dict = Body(...)):
-    """启动批量执行（选中的用例逐条跑 setup → steps → cleanup）"""
-    cp = _require_online_cp(charge_box_id)
-    case_ids = body.get("caseIds") or []
-    return await test_runner.start_batch(cp, case_ids)
-
-
-@app.post("/api/charge-points/{charge_box_id}/test/batch-pause")
-async def api_test_batch_pause(charge_box_id: str):
-    """暂停批量执行（当前用例完成后停止）"""
-    return test_runner.pause_batch(charge_box_id)
-
-
-@app.get("/api/charge-points/{charge_box_id}/test/batch-status")
-async def api_test_batch_status(charge_box_id: str):
-    """批量执行进度与各用例判定摘要"""
-    return test_runner.batch_status(charge_box_id)
-
-
-@app.post("/api/charge-points/{charge_box_id}/test/batch-clear")
-async def api_test_batch_clear(charge_box_id: str):
-    """清除批量结果"""
-    return test_runner.clear_batch(charge_box_id)
-
-
-@app.post("/api/charge-points/{charge_box_id}/test/input")
-async def api_test_input(charge_box_id: str, body: dict = Body(...)):
-    """提交实桩录入数据（Prompt 步骤）"""
-    return test_runner.submit_input(
-        charge_box_id,
-        body.get("caseId", ""),
-        int(body.get("stepIndex", 0)),
-        body.get("values") or {},
-    )
-
-
-@app.post("/api/charge-points/{charge_box_id}/test/batch-confirm")
-async def api_test_batch_confirm(charge_box_id: str, body: dict = Body(...)):
-    """批跑运行到需确认用例时：确认继续 / 取消跳过"""
-    return test_runner.batch_confirm(
-        charge_box_id,
-        body.get("caseId", ""),
-        bool(body.get("ok")),
-    )
-
-
-@app.get("/api/charge-points/{charge_box_id}/test/export")
-async def api_test_export(charge_box_id: str):
-    """导出执行结果 Excel（每个用例一个 sheet）"""
-    data = test_runner.build_export(charge_box_id)
-    if not data:
-        raise HTTPException(status_code=400, detail="暂无可导出的测试结果")
-    content, filename = data
-    from urllib.parse import quote
-    return Response(
-        content=content,
-        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f"attachment; filename=ocpp_test_results.xlsx; filename*=UTF-8''{quote(filename)}"},
-    )

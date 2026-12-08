@@ -9,6 +9,7 @@
     充电桩连接: ws://localhost:9000/{charge_box_id}
 """
 
+import os
 import sys
 import asyncio
 import logging
@@ -28,6 +29,8 @@ from web.app import app
 from web.routes import *  # noqa
 from web.api import *     # noqa
 from web.sse import *     # noqa
+from web.test_mode_api import *  # noqa
+import web.mcp_api  # noqa: F401  挂载 /mcp（agent 接入）
 from ocpp_server.server import start_ws_server
 
 logging.basicConfig(
@@ -64,55 +67,51 @@ async def _check_update_on_startup():
         pass
 
 
-async def _check_firewall_on_startup():
-    """启动时检测防火墙是否放行端口（仅 Windows）"""
-    try:
-        from ocpp_server import netcheck
-        ports = [settings.web_port, settings.ws_port]
-        tls_mode = (settings.tls_mode or "auto").strip().lower()
-        tls_enabled = tls_mode not in ("0", "off", "false", "no", "disable", "disabled")
-        if tls_enabled and settings.ws_tls_port and settings.ws_tls_port != settings.ws_port:
-            ports.append(settings.ws_tls_port)
-        loop = asyncio.get_running_loop()
-        res = await loop.run_in_executor(
-            None, lambda: netcheck.check(ports)
-        )
-        status = res.get("status")
-        if status == "warning":
-            logger.warning(f"⚠ 防火墙：{res.get('message')}")
-            logger.warning("   可在仪表盘顶部点「一键放行」，或手动放行 TCP 端口")
-        elif status == "blocked":
-            logger.warning(f"⚠ 防火墙：{res.get('message')}")
-            for br in res.get("block_rules", []):
-                logger.warning(f"   阻止规则：{br.get('name')}  ({br.get('program')})")
-        elif status == "ok":
-            logger.info("防火墙检查通过：端口已有放行规则 ✓")
-        elif status == "off":
-            logger.info("防火墙未启用，不会拦截连接")
-        else:
-            logger.debug(f"防火墙检查：{res.get('message')}")
-    except Exception as e:
-        logger.debug(f"防火墙检查跳过: {e}")
+def web_tls_enabled() -> bool:
+    return bool(settings.web_ssl_cert and settings.web_ssl_key)
+
+
+def uvicorn_tls_kwargs() -> dict:
+    """管理界面 HTTPS 的 uvicorn 参数（测试装置也用这一份，避免两处不一致）"""
+    if not web_tls_enabled():
+        return {}
+    return {"ssl_certfile": settings.web_ssl_cert, "ssl_keyfile": settings.web_ssl_key}
 
 
 async def main():
+    scheme = "https" if web_tls_enabled() else "http"
     logger.info("=" * 50)
     logger.info(f"OCPP 1.6 CSMS Server v{VERSION}")
-    logger.info(f"  WS:        {settings.ws_host}:{settings.ws_port}")
-    if settings.ws_tls_port and settings.ws_tls_port != settings.ws_port:
-        logger.info(f"  WSS:       {settings.ws_host}:{settings.ws_tls_port}（与 ws 共存）")
-    logger.info(f"  Web UI:    http://{settings.web_host}:{settings.web_port}")
-    logger.info(f"  API Docs:  http://localhost:{settings.web_port}/docs")
+    logger.info(f"  WebSocket: {'wss' if (settings.tls_cert and settings.tls_key) else 'ws'}://"
+                f"{settings.ws_host}:{settings.ws_port}")
+    logger.info(f"  Web UI:    {scheme}://{settings.web_host}:{settings.web_port}")
+    logger.info(f"  API Docs:  {scheme}://localhost:{settings.web_port}/docs")
     logger.info("=" * 50)
 
     await init_db()
     logger.info("Database initialized ✓")
 
+    # 上次异常退出遗留的测试记录标记为中断；旧库的导入文件搬到磁盘
+    # 迁移失败只记日志，不阻塞服务启动
+    from services.test_service import mark_stale_runs, migrate_import_files
+    from models.database import async_session as _session
+    try:
+        async with _session() as _db:
+            stale = await mark_stale_runs(_db)
+        if stale:
+            logger.info(f"Marked {stale} interrupted test run(s) as interrupted")
+    except Exception as e:
+        logger.error(f"mark_stale_runs failed: {e}")
+    try:
+        async with _session() as _db:
+            moved = await migrate_import_files(_db)
+        if moved:
+            logger.info(f"Moved {moved} imported test file(s) to disk")
+    except Exception as e:
+        logger.error(f"migrate_import_files failed: {e}")
+
     # 后台检测更新
     asyncio.create_task(_check_update_on_startup())
-
-    # 后台检测防火墙放行状态
-    asyncio.create_task(_check_firewall_on_startup())
 
     # 启动 WebSocket 服务器
     async def _ws_with_log():
@@ -122,9 +121,10 @@ async def main():
             logger.error(f"WebSocket server failed: {e}", exc_info=True)
     ws_task = asyncio.create_task(_ws_with_log())
 
-    # 自动打开浏览器
-    import webbrowser
-    webbrowser.open(f"http://localhost:{settings.web_port}")
+    # 自动打开浏览器（OCPP_NO_BROWSER=1 可关闭，便于无头运行/自动化验证）
+    if not os.environ.get("OCPP_NO_BROWSER"):
+        import webbrowser
+        webbrowser.open(f"{scheme}://localhost:{settings.web_port}")
 
     # 启动 FastAPI Web 服务器
     config = uvicorn.Config(
@@ -134,6 +134,7 @@ async def main():
         log_level="info",
         timeout_keep_alive=5,
         use_colors=False,
+        **uvicorn_tls_kwargs(),
     )
     server = uvicorn.Server(config)
     await server.serve()
@@ -147,7 +148,7 @@ if __name__ == "__main__":
         sys.exit(0)
     except OSError as e:
         if "address already in use" in str(e).lower() or "仅允许" in str(e):
-            print(f"\n端口被占用，请检查 {settings.ws_port}/{settings.ws_tls_port} 或 {settings.web_port} 是否已被其他程序使用\n")
+            print(f"\n端口被占用，请检查 {settings.ws_port} 或 {settings.web_port} 是否已被其他程序使用\n")
         else:
             raise
         sys.exit(1)

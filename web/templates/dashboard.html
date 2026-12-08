@@ -2,12 +2,6 @@
 {% block content %}
 <h1>📊 仪表盘</h1>
 
-<div id="fw-banner" class="fw-banner">
-  <span id="fw-banner-text" style="flex:1;"></span>
-  <button class="btn btn-sm" id="fw-btn-allow" style="display:none;" onclick="allowFirewall()">🔓 一键放行</button>
-  <button class="btn btn-sm" onclick="checkFirewall()">🔄 重新检测</button>
-</div>
-
 <div class="stats-grid">
   <div class="stat-card">
     <div class="stat-value">{{ online_count }}</div>
@@ -43,15 +37,15 @@
 <div class="panel">
   <h2>📡 实时报文</h2>
   <div class="pager-bar">
-    <span id="page-info" style="font-size:13px;color:#888;min-width:150px;">Showing 1-40 of 0</span>
+    <span id="page-info" style="font-size:13px;color:var(--dim);min-width:150px;">Showing 1-40 of 0</span>
     <span style="flex:1;"></span>
     <button class="btn btn-sm" id="btn-first" onclick="goPage('first')">«</button>
     <button class="btn btn-sm" id="btn-prev" onclick="goPage('prev')">‹</button>
-    <span id="page-num" style="font-size:13px;color:#888;min-width:45px;text-align:center;">0/1</span>
+    <span id="page-num" style="font-size:13px;color:var(--dim);min-width:45px;text-align:center;">0/1</span>
     <button class="btn btn-sm" id="btn-next" onclick="goPage('next')">›</button>
     <button class="btn btn-sm" id="btn-last" onclick="goPage('last')">»</button>
     <span style="flex:1;"></span>
-    <select id="page-size-select" onchange="changePageSize()" style="padding:3px 6px;font-size:12px;border:1px solid #ddd;border-radius:4px;">
+    <select id="page-size-select" onchange="changePageSize()" style="padding:3px 6px;font-size:12px;border:1px solid var(--line);border-radius:4px;">
       <option value="10">10 / p</option>
       <option value="25">25 / p</option>
       <option value="40" selected>40 / p</option>
@@ -60,11 +54,38 @@
     </select>
     <button class="btn btn-sm" id="pause-btn" onclick="togglePause()">⏸ 暂停</button>
     <button class="btn btn-sm" id="theme-btn" onclick="toggleLogTheme()">🌙 暗色</button>
-    <button class="btn btn-sm" onclick="exportLog()" title="导出为 JSON">⬇ 导出</button>
+    <button class="btn btn-sm" id="rawmode-btn" onclick="toggleRawMode()" title="在原始报文与处理后报文之间切换">🧾 原始报文</button>
+    <select id="export-fmt" style="padding:3px 6px;font-size:12px;border:1px solid var(--line);border-radius:4px;" title="导出文件格式">
+      <option value="txt">TXT</option><option value="csv">CSV</option><option value="xlsx">Excel</option>
+    </select>
+    <select id="export-style" style="padding:3px 6px;font-size:12px;border:1px solid var(--line);border-radius:4px;" title="导出内容格式">
+      <option value="raw">原文</option><option value="summary">梳理</option>
+    </select>
+    <button class="btn btn-sm" onclick="exportLog()" title="导出报文（JSON 原文）">⬇ 导出</button>
     <button class="btn btn-sm" onclick="exportRawLog()" title="导出原始 JSON 报文">📋 原始导出</button>
     <button class="btn btn-sm btn-danger" onclick="clearLog()" title="清除所有报文">🗑 清除</button>
   </div>
-  <div id="message-log" class="log-container light" style="max-height:460px;">
+  <div class="log-filter-bar">
+    <span>筛选：</span>
+    <label>连接器
+      <select id="filter-connector" onchange="applyLogFilters()">
+        <option value="">全部</option>
+      </select>
+    </label>
+    <label>类型
+      <select id="filter-type" onchange="applyLogFilters()">
+        <option value="">全部</option>
+        <option value="request">请求</option>
+        <option value="response">回复</option>
+        <option value="error">错误</option>
+        <option value="alert">告警</option>
+      </select>
+    </label>
+    <label>标签 <input type="text" id="filter-tag" placeholder="idTag" oninput="applyLogFilters()"></label>
+    <button class="btn btn-sm" onclick="resetLogFilters()">清除筛选</button>
+    <span id="filter-count" class="filter-count"></span>
+  </div>
+  <div id="message-log" class="log-container dark" style="max-height:460px;">
     <div class="log-placeholder">等待充电桩连接...</div>
   </div>
 </div>
@@ -81,8 +102,8 @@
       <tr>
         <td>{{ tx.transaction_id }}</td>
         <td>{{ tx.id_tag }}</td>
-        <td>{{ tx.start_timestamp.strftime('%H:%M:%S') if tx.start_timestamp else '-' }}</td>
-        <td>{{ tx.end_timestamp.strftime('%H:%M:%S') if tx.end_timestamp else '进行中...' }}</td>
+        <td>{{ tx.start_timestamp.strftime('%H:%M:%S') if tx.start_timestamp else '-'}}</td>
+        <td>{{ tx.end_timestamp.strftime('%H:%M:%S') if tx.end_timestamp else '进行中...'}}</td>
         <td>{{ (tx.meter_stop - tx.meter_start) if tx.meter_stop else '-' }}</td>
       </tr>
       {% endfor %}
@@ -100,10 +121,64 @@ let allMessages = [];      // 完整报文列表（从旧到新）
 let currentOffset = 0;     // 当前页距最新一条的 offset（0=最后一页）
 let paused = false;
 let autoScroll = true;
+let rawMode = false;       // false=处理后报文，true=原始报文
 
 const msgLog = document.getElementById("message-log");
 const pageInfo = document.getElementById("page-info");
 const pageNum = document.getElementById("page-num");
+
+function currentLogFilters() {
+  return {
+    connector:document.getElementById("filter-connector")?.value.trim() || "",
+    type: document.getElementById("filter-type")?.value || "",
+    tag: document.getElementById("filter-tag")?.value.trim() || "",};
+}
+
+function visibleMessages() {
+  const f = currentLogFilters();
+  return allMessages.filter(m => msgMatchesFilters(m, f));
+}
+
+function applyLogFilters() {
+  currentOffset = 0;
+  autoScroll = true;
+  renderPage();
+}
+
+function resetLogFilters() {
+  ["filter-connector", "filter-tag", "filter-type"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  applyLogFilters();
+}
+
+let _connectorOptionKey = "";
+function refreshConnectorOptions() {
+  const sel = document.getElementById("filter-connector");
+  if (!sel) return;
+  const ids = [...new Set(allMessages
+    .map(m => payloadConnectorId(m.payload))
+    .filter(v => v !== null && v !== undefined))]
+    .sort((a, b) => Number(a) - Number(b));
+  const key = ids.join(",");
+  if (key === _connectorOptionKey) return;
+  _connectorOptionKey = key;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">全部</option>' +
+    ids.map(id => `<option value="${escapeHtml(String(id))}">${escapeHtml(String(id))}</option>`).join("");
+  sel.value = ids.map(String).includes(cur) ? cur:"";
+}
+
+function toggleRawMode() {
+  rawMode = !rawMode;
+  const btn = document.getElementById("rawmode-btn");
+  if (btn) {
+    btn.textContent = rawMode ? "📄 处理后报文" : "🧾 原始报文";
+    btn.classList.toggle("active", rawMode);
+  }
+  renderPage();
+}
 
 // 初始加载最新一页
 fetchMessages(0, 1000);
@@ -144,10 +219,12 @@ function fetchMessages(offset, limit) {
 }
 
 function renderPage() {
-  const total = allMessages.length;
+  refreshConnectorOptions();
+  const visible = visibleMessages();
+  const total = visible.length;
   const start = Math.max(0, total - currentOffset - PAGE_SIZE);
   const end = total - currentOffset;
-  const page = allMessages.slice(start, end)
+  const page = visible.slice(start, end)
     .sort((a, b) => {
       if (a.timestamp !== b.timestamp) return b.timestamp.localeCompare(a.timestamp);
       return (a.msg_type || 0) - (b.msg_type || 0);
@@ -163,17 +240,23 @@ function renderPage() {
       const payloadStr = typeof m.payload === 'object'
         ? JSON.stringify(m.payload)
         : String(m.payload || '');
+      const body = (rawMode && m.raw)
+        ? escapeHtml(m.raw)
+        : `${escapeHtml(m.action)} <span class="log-payload">${escapeHtml(payloadStr)}</span>`;
       const div = document.createElement("div");
       div.className = `log-line ${colorClass}`;
-      div.innerHTML = `<span class="log-ts">${m.timestamp}</span> <span class="log-cp">[${m.charge_box_id}]</span> <strong>${dir}</strong> ${m.action} <span class="log-payload">${payloadStr}</span>`;
+      div.innerHTML = `<span class="log-ts">${escapeHtml(m.timestamp)}</span> <span class="log-cp">[${escapeHtml(m.charge_box_id)}]</span> <strong>${dir}</strong> ${body}`;
       msgLog.appendChild(div);
     });
   }
-  updatePager();
+  const f = currentLogFilters();
+  const fc = document.getElementById("filter-count");
+  if (fc) fc.textContent = (f.connector || f.type || f.tag) ? `已筛选 ${total} 条` : "";
+  updatePager(total);
 }
 
-function updatePager() {
-  const total = allMessages.length;
+function updatePager(total) {
+  if (total === undefined) total = visibleMessages().length;
   const ps = PAGE_SIZE;
   const p = total === 0 ? 1 : Math.floor(currentOffset / ps) + 1;
   const totalPages = Math.max(1, Math.ceil(total / ps));
@@ -188,7 +271,7 @@ function updatePager() {
 }
 
 function goPage(dir) {
-  const total = allMessages.length;
+  const total = visibleMessages().length;
   const ps = PAGE_SIZE;
   if (dir === 'first') {
     currentOffset = 0;
@@ -235,35 +318,25 @@ function toggleLogTheme() {
   }
 }
 
-function exportLog() {
-  const lines = allMessages.map(m => {
-    const dir = m.direction === "IN" ? "◀" : "▶";
-    const payloadStr = typeof m.payload === 'object' ? JSON.stringify(m.payload) : String(m.payload || '');
-    return `${m.timestamp} [${m.charge_box_id}] ${dir} ${m.action} ${payloadStr}`;
-  });
-  const blob = new Blob([lines.join('\n')], {type: 'text/plain'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `ocpp_log_${new Date().toISOString().slice(0,10)}.txt`;
-  a.click();
+function exportFmt() {
+  return document.getElementById('export-fmt')?.value || 'txt';
 }
 
-async function exportRawLog() {
-  const resp = await fetch('/api/raw-messages');
-  const data = await resp.json();
-  const lines = data.messages.map(m =>
-    `${m.timestamp} [${m.charge_box_id}] ${m.direction === 'IN' ? '◀' : '▶'} ${m.raw}`
-  );
-  const blob = new Blob([lines.join('\n')], {type: 'text/plain'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `ocpp_raw_${new Date().toISOString().slice(0,10)}.txt`;
-  a.click();
+function exportStyle() {
+  return document.getElementById('export-style')?.value || 'raw';
+}
+
+function exportLog() {
+  location.href = `/api/export/messages?kind=log&format=${exportFmt()}&style=${exportStyle()}`;
+}
+
+function exportRawLog() {
+  location.href = `/api/export/messages?kind=raw&format=${exportFmt()}`;
 }
 
 async function clearLog() {
   if (!confirm('确认清除所有报文记录？')) return;
-  await fetch('/api/messages', {method: 'DELETE'});
+  await fetch('/api/messages', {method:'DELETE'});
   allMessages = [];
   currentOffset = 0;
   renderPage();
@@ -284,80 +357,5 @@ statusEvt.addEventListener("status_update", (e) => {
     }
   });
 });
-</script>
-
-<script>
-// ========= 防火墙检测 =========
-let fwChecking = false;
-async function checkFirewall() {
-  if (fwChecking) return;
-  fwChecking = true;
-  try {
-    const res = await fetch('/api/netcheck');
-    const d = await res.json();
-    renderFwBanner(d);
-  } catch (e) {
-    // 静默失败，不打扰正常使用
-  } finally {
-    fwChecking = false;
-  }
-}
-
-function renderFwBanner(d) {
-  const banner = document.getElementById('fw-banner');
-  const text = document.getElementById('fw-banner-text');
-  const allowBtn = document.getElementById('fw-btn-allow');
-  banner.className = 'fw-banner';
-  allowBtn.style.display = 'none';
-  if (!d || d.status === 'ok' || d.status === 'off' || d.status === 'unsupported') {
-    banner.style.display = 'none';
-    return;
-  }
-  if (d.status === 'blocked') {
-    banner.classList.add('block');
-    const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-    const names = (d.block_rules || []).map(r => '「' + esc(r.name) + '」').join('、');
-    text.innerHTML = '⛔ 检测到防火墙<b>阻止规则</b> ' + names + '，Block 优先于 Allow，需先删除该规则。删除方法：以管理员运行 <code>netsh advfirewall firewall delete rule name="规则名"</code>';
-    banner.style.display = 'flex';
-    return;
-  }
-  if (d.status === 'warning') {
-    banner.classList.add('warn');
-    text.textContent = '⚠️ ' + (d.message || '端口未放行，可能被防火墙拦截') + '。点击「一键放行」将弹出 UAC 确认。';
-    allowBtn.style.display = '';
-    banner.style.display = 'flex';
-    return;
-  }
-  if (d.message) {
-    banner.classList.add('warn');
-    text.textContent = '⚠️ ' + d.message;
-    banner.style.display = 'flex';
-  }
-}
-
-async function allowFirewall() {
-  const btn = document.getElementById('fw-btn-allow');
-  btn.disabled = true;
-  btn.textContent = '等待 UAC 确认…';
-  try {
-    const res = await fetch('/api/firewall/allow', { method: 'POST' });
-    const d = await res.json();
-    if (d.ok) {
-      btn.textContent = '✓ 已放行';
-      await checkFirewall();
-    } else if (d.cancelled) {
-      alert('已取消放行（UAC 被拒绝）。\n\n可手动放行：控制面板 → Windows Defender 防火墙 → 高级设置 → 入站规则 → 新建规则 → 端口 → TCP 8000,9000 → 允许连接');
-    } else {
-      alert('放行失败：' + (d.message || d.code));
-    }
-  } catch (e) {
-    alert('放行请求失败：' + e);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = '🔓 一键放行';
-  }
-}
-
-checkFirewall();
 </script>
 {% endblock %}

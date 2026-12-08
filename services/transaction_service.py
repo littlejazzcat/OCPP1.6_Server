@@ -1,17 +1,20 @@
 """事务管理服务"""
 
+import asyncio
 import json
-import random
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.schema import Transaction, MeterValue
 
 
-# 全局事务 ID 计数器（简单实现，生产环境可用数据库序列）
-_tx_counter = random.randint(1, 99999)
+# 全局事务 ID 计数器：首次使用时按库里的最大 id 播种。
+# 以前是 random 起点，进程重启后可能撞上已有 transaction_id（唯一约束），
+# StartTransaction 会变成 CALLERROR。播种 + 进程内自增不会重复。
+_tx_counter: int | None = None
+_tx_lock = asyncio.Lock()
 
 
 async def start_transaction(
@@ -24,8 +27,12 @@ async def start_transaction(
 ) -> int:
     """创建新事务，返回 transaction_id"""
     global _tx_counter
-    _tx_counter += 1
-    tx_id = _tx_counter
+    async with _tx_lock:
+        if _tx_counter is None:
+            _tx_counter = int((await db.execute(
+                select(func.max(Transaction.transaction_id)))).scalar() or 0)
+        _tx_counter += 1
+        tx_id = _tx_counter
 
     tx = Transaction(
         transaction_id=tx_id,
@@ -47,8 +54,12 @@ async def stop_transaction(
     end_timestamp: datetime,
     stop_reason: str = None,
     violations: list = None,
-) -> bool:
-    """终止事务
+) -> str:
+    """终止事务，返回 "stopped" / "already_stopped" / "unknown"
+
+    乱序与重试的约定：
+    - 同一个 transactionId 重复 StopTransaction：只认第一次，后到的不得改写结束读数与时间
+    - 未知 transactionId（平台没收到过 Start，或库被换过）：不改任何记录，由调用方记录审计
 
     violations: 软校验违规字段列表（放行时记录，便于排查）
     """
@@ -57,7 +68,9 @@ async def stop_transaction(
     )
     tx = result.scalar_one_or_none()
     if tx is None:
-        return False
+        return "unknown"
+    if tx.end_timestamp is not None:
+        return "already_stopped"
 
     tx.meter_stop = meter_stop
     tx.end_timestamp = end_timestamp
@@ -65,7 +78,7 @@ async def stop_transaction(
     if violations:
         tx.violations = json.dumps(violations, ensure_ascii=False)
     await db.flush()
-    return True
+    return "stopped"
 
 
 async def add_meter_value(
@@ -74,8 +87,17 @@ async def add_meter_value(
     connector_id: int,
     timestamp: datetime,
     value: dict,
-):
-    """存储电表采样数据"""
+) -> bool:
+    """存储电表采样数据；返回是否落库
+
+    带 transactionId 但库里没有这笔交易（平台没收到 Start / 乱序）时不挂空引用，
+    返回 False 由调用方记一条审计，避免把采样挂到不存在的交易上。
+    transaction_id 为空或 0 表示与交易无关的采样（如枪口空闲时的读数），照常存。
+    """
+    if transaction_id:
+        tx = await get_by_transaction_id(db, transaction_id)
+        if tx is None:
+            return False
     mv = MeterValue(
         transaction_id=transaction_id,
         connector_id=connector_id,
@@ -84,6 +106,7 @@ async def add_meter_value(
     )
     db.add(mv)
     await db.flush()
+    return True
 
 
 async def list_transactions(

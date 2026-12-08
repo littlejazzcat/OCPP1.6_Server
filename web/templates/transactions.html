@@ -3,9 +3,9 @@
 <h1>💰 交易记录</h1>
 
 <div class="pager-bar">
-  <span id="tx-page-info" style="font-size:13px;color:#888;min-width:150px;">Loading...</span>
+  <span id="tx-page-info" style="font-size:13px;color:var(--dim);min-width:150px;">Loading...</span>
   <span style="flex:1;"></span>
-  <select id="tx-page-size-select" onchange="changeTxPageSize()" style="padding:3px 6px;font-size:12px;border:1px solid #ddd;border-radius:4px;">
+  <select id="tx-page-size-select" onchange="changeTxPageSize()" style="padding:3px 6px;font-size:12px;border:1px solid var(--line);border-radius:4px;">
     <option value="10" selected>10 / p</option>
     <option value="25">25 / p</option>
     <option value="50">50 / p</option>
@@ -13,7 +13,7 @@
   </select>
   <button class="btn btn-sm" id="tx-btn-first" onclick="goTxPage('first')">«</button>
   <button class="btn btn-sm" id="tx-btn-prev" onclick="goTxPage('prev')">‹</button>
-  <span id="tx-page-num" style="font-size:13px;color:#888;min-width:45px;text-align:center;">1/1</span>
+  <span id="tx-page-num" style="font-size:13px;color:var(--dim);min-width:45px;text-align:center;">1/1</span>
   <button class="btn btn-sm" id="tx-btn-next" onclick="goTxPage('next')">›</button>
   <button class="btn btn-sm" id="tx-btn-last" onclick="goTxPage('last')">»</button>
   <span style="flex:1;"></span>
@@ -66,7 +66,7 @@ function renderTxTable(txs) {
   tbody.innerHTML = txs.map(tx => {
     const meterUsed = tx.meter_stop ? (tx.meter_stop - tx.meter_start) : '-';
     const viol = tx.violations
-      ? ` <span style="color:#ea4335;cursor:help;" title="${String(tx.violations).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">⚠</span>`
+      ? ` <span style="color:var(--danger);cursor:help;" title="${String(tx.violations).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">⚠</span>`
       : "";
     return `<tr>
       <td>${tx.transaction_id}</td>
@@ -112,7 +112,7 @@ function changeTxPageSize() {
 
 async function clearTransactions() {
   if (!confirm('确认清除所有交易记录？此操作不可撤销。')) return;
-  await fetch('/api/transactions', {method: 'DELETE'});
+  await fetch('/api/transactions', {method:'DELETE'});
   fetchTxPage(1);
 }
 

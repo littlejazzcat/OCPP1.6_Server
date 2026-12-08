@@ -3,27 +3,124 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OCPP 1.6 CSMS</title>
-  <link rel="stylesheet" href="/static/style.css?v=20261204a">
+  <title>OCPP CSMS · 1.6 / 2.0.1</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261208">
 </head>
 <body>
   <nav class="navbar">
-    <div class="nav-brand">⚡ OCPP 1.6 CSMS</div>
+    <div class="nav-brand">⚡ OCPP CSMS <span class="nav-brand-sub">1.6 / 2.0.1</span></div>
     <div class="nav-links">
       <a href="/">仪表盘</a>
       <a href="/charge-points">充电桩</a>
       <a href="/transactions">交易记录</a>
       <a href="/tags">标签管理</a>
       <a href="/operations">远程操作</a>
+      <a href="/test-mode">测试模式</a>
       <a href="/docs" target="_blank">API 文档</a>
       <a href="#" onclick="checkUpdate('github')" style="color:#ffd54f;">🔄 GitHub</a>
-      <a href="#" onclick="checkUpdate('gitee')" style="color:#ff9800;">🔄 Gitee</a>
+      <a href="#" onclick="checkUpdate('gitee')" style="color:var(--warn);">🔄 Gitee</a>
     </div>
   </nav>
   <main class="container">
     {% block content %}{% endblock %}
   </main>
 <script>
+function escapeHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// 导出文件名时间戳：点击保存时的本地时间，精确到秒
+function saveStamp() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+}
+
+// ==================== 报文筛选（各页面共用） ====================
+
+function logTypeOf(m) {
+  if (m.msg_type === 4) return 'error';
+  if (m.msg_type === 3) return 'response';
+  if (m.msg_type === 2) return 'request';
+  const a = String(m.action || '');
+  if (a.includes('CALLERROR')) return 'error';
+  if (a.includes('CALLRESULT')) return 'response';
+  if (a.includes('CALL')) return 'request';
+  return 'other';
+}
+
+function payloadConnectorId(p) {
+  if (!p || typeof p !== 'object') return null;
+  const v = p.connectorId ?? p.connector_id;
+  return v === undefined ? null:v;
+}
+
+function payloadHasFault(p) {
+  if (!p || typeof p !== 'object') return false;
+  const err = p.errorCode ?? p.error_code;
+  // 只把带 status 的故障通知算作告警（CALLERROR 归入“错误”，不重复计入告警）
+  return p.status === 'Faulted' || (p.status !== undefined && !!err && err !== 'NoError');
+}
+
+function payloadHasTag(p, tag) {
+  const target = String(tag).toLowerCase();
+  const keys = new Set(['idTag', 'id_tag', 'parentIdTag', 'parent_id_tag']);
+  const walk = v => {
+    if (v == null) return false;
+    if (Array.isArray(v)) return v.some(walk);
+    if (typeof v === 'object') {
+      for (const [k, val] of Object.entries(v)) {
+        if (keys.has(k) && String(val).toLowerCase() === target) return true;
+        if (walk(val)) return true;
+      }
+    }
+    return false;
+  };
+  return walk(p);
+}
+
+// f = {connector, type, tag}；空值表示不筛选
+function msgMatchesFilters(m, f) {
+  if (f.type === 'alert') {
+    if (!payloadHasFault(m.payload)) return false;
+  } else if (f.type && logTypeOf(m) !== f.type) {
+    return false;
+  }
+  if (f.connector !== '' && f.connector != null) {
+    if (String(payloadConnectorId(m.payload)) !== String(f.connector)) return false;
+  }
+  if (f.tag && !payloadHasTag(m.payload, f.tag)) return false;
+  return true;
+}
+
+function fmtPayload(payload, indent) {
+  const pad = ' '.repeat(indent);
+  if (payload == null) return [pad + '（无字段）'];
+  if (typeof payload !== 'object') return [pad + String(payload)];
+  if (Array.isArray(payload)) {
+    if (!payload.length) return [pad + '[]'];
+    const lines = [];
+    payload.forEach((item, i) => {
+      lines.push(`${pad}[${i}]`);
+      lines.push(...fmtPayload(item, indent + 2));
+    });
+    return lines;
+  }
+  const entries = Object.entries(payload);
+  if (!entries.length) return [pad + '（无字段）'];
+  const lines = [];
+  for (const [k, v] of entries) {
+    if (v !== null && typeof v === 'object') {
+      lines.push(`${pad}${k}:`);
+      lines.push(...fmtPayload(v, indent + 2));
+    } else {
+      lines.push(`${pad}${k}: ${v === null ? 'null' : String(v)}`);
+    }
+  }
+  return lines;
+}
+
 // 更新完成提示（重启后首次加载弹出）
 fetch('/api/update-notice')
   .then(r => r.json())

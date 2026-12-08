@@ -1,0 +1,1956 @@
+{
+  "output": "资料/测试模式开发/OCPP1.6_协议一致性用例.xlsx",
+  "auto_require": false,
+  "auto_manual": false,
+  "auto_cleanup": true,
+  "help": [
+    [
+      "用途",
+      "OCPP 1.6 协议一致性用例（按规范断言，不依赖特定厂商固件）"
+    ],
+    [
+      "判定口径",
+      "只断言协议规定的内容：应答枚举集合（$in）、必填字段（$exists）、消息本身到达（$any）"
+    ],
+    [
+      "适用范围",
+      "任何声称实现 OCPP 1.6 Core 的充电桩；也可先用模拟桩（CP Studio）自检链路"
+    ],
+    [
+      "说明",
+      "OCPP 1.6 允许的实现差异（如拒绝时机、曲线内容）不作为失败点，避免把某台设备的行为当标准"
+    ]
+  ],
+  "cases": [
+    {
+      "case_id": "OC-CORE-01",
+      "module": "Core/Reset",
+      "priority": "P0",
+      "core": true,
+      "name": "Reset(Soft) 的应答 status 只能是 Accepted 或 Rejected",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 Reset type=Soft；2) 记录应答；3) 核对 status 取值",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-01\",\"Reset\",{\"type\":\"Soft\"}]"
+      ],
+      "expect": "Accepted / Rejected",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT，status 属于 {Accepted, Rejected}",
+      "criteria": "OCPP 1.6 Reset.conf：status 枚举仅 Accepted（将执行）/ Rejected（不执行）",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 Reset type=Soft",
+            "frame": "[2,\"OC-CORE-01\",\"Reset\",{\"type\":\"Soft\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-02",
+      "module": "Core/Reset",
+      "priority": "P0",
+      "core": true,
+      "name": "Reset(Hard) 的应答 status 只能是 Accepted 或 Rejected",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 Reset type=Hard；2) 记录应答；3) 核对 status 取值",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-02\",\"Reset\",{\"type\":\"Hard\"}]"
+      ],
+      "expect": "Accepted / Rejected",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT，status 属于 {Accepted, Rejected}",
+      "criteria": "OCPP 1.6 Reset.conf：Hard 与 Soft 共用一个 status 枚举，不得出现其它值",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 Reset type=Hard",
+            "frame": "[2,\"OC-CORE-02\",\"Reset\",{\"type\":\"Hard\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-03",
+      "module": "Core/UnlockConnector",
+      "priority": "P0",
+      "core": true,
+      "name": "UnlockConnector 的应答 status 只能是 Unlocked/UnlockFailed/NotSupported",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 UnlockConnector connectorId=1；2) 记录应答；3) 核对 status 取值",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-03\",\"UnlockConnector\",{\"connectorId\":1}]"
+      ],
+      "expect": "Unlocked / UnlockFailed / NotSupported",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT，status 属于 {Unlocked, UnlockFailed, NotSupported}",
+      "criteria": "OCPP 1.6 UnlockConnector.conf：status 只有这三种取值，无 Accepted",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 UnlockConnector connectorId=1",
+            "frame": "[2,\"OC-CORE-03\",\"UnlockConnector\",{\"connectorId\":1}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Unlocked",
+                  "UnlockFailed",
+                  "NotSupported"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-04",
+      "module": "Core/ChangeAvailability",
+      "priority": "P1",
+      "core": false,
+      "name": "ChangeAvailability 对单个枪（connectorId=1）的应答在协议枚举内",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 ChangeAvailability connectorId=1 type=Operative；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-04\",\"ChangeAvailability\",{\"connectorId\":1,\"type\":\"Operative\"}]"
+      ],
+      "expect": "Accepted / Rejected / Scheduled",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT，status 属于 {Accepted, Rejected, Scheduled}",
+      "criteria": "OCPP 1.6 ChangeAvailability.conf：Scheduled 表示在交易结束后生效",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 ChangeAvailability connectorId=1 type=Operative",
+            "frame": "[2,\"OC-CORE-04\",\"ChangeAvailability\",{\"connectorId\":1,\"type\":\"Operative\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected",
+                  "Scheduled"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-05",
+      "module": "Core/ChangeAvailability",
+      "priority": "P1",
+      "core": false,
+      "name": "ChangeAvailability 允许 connectorId=0 表示整机",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 ChangeAvailability connectorId=0 type=Inoperative；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-05\",\"ChangeAvailability\",{\"connectorId\":0,\"type\":\"Inoperative\"}]"
+      ],
+      "expect": "Accepted / Rejected / Scheduled",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT；connectorId=0 不被当作非法参数",
+      "criteria": "OCPP 1.6 ChangeAvailability.req：id 0 表示整机可用性，桩不得因此报错",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 ChangeAvailability connectorId=0 type=Inoperative",
+            "frame": "[2,\"OC-CORE-05\",\"ChangeAvailability\",{\"connectorId\":0,\"type\":\"Inoperative\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected",
+                  "Scheduled"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-06",
+      "module": "Core/ChangeConfiguration",
+      "priority": "P0",
+      "core": true,
+      "name": "ChangeConfiguration 的应答 status 在协议枚举内",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 ChangeConfiguration key=HeartbeatInterval value=60；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-06\",\"ChangeConfiguration\",{\"key\":\"HeartbeatInterval\",\"value\":\"60\"}]"
+      ],
+      "expect": "Accepted / Rejected / RebootRequired / NotSupported",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT，status 属于协议四种取值",
+      "criteria": "OCPP 1.6 ChangeConfiguration.conf：status 枚举含 RebootRequired / NotSupported",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 ChangeConfiguration key=HeartbeatInterval value=60",
+            "frame": "[2,\"OC-CORE-06\",\"ChangeConfiguration\",{\"key\":\"HeartbeatInterval\",\"value\":\"60\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected",
+                  "RebootRequired",
+                  "NotSupported"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-07",
+      "module": "Core/GetConfiguration",
+      "priority": "P0",
+      "core": true,
+      "name": "GetConfiguration 请求未知键时必须出现在 unknownKey",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 GetConfiguration key=[OCPP.Nonexistent.Key]；2) 记录应答；3) 核对 unknownKey",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-07\",\"GetConfiguration\",{\"key\":[\"OCPP.Nonexistent.Key\"]}]"
+      ],
+      "expect": "unknownKey 包含该键",
+      "wait_seconds": 0,
+      "expected": "unknownKey 恰好为 [\"OCPP.Nonexistent.Key\"]",
+      "criteria": "OCPP 1.6 GetConfiguration.conf：unknownKey 必须列出请求了但桩不支持的键",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 GetConfiguration key=[OCPP.Nonexistent.Key]",
+            "frame": "[2,\"OC-CORE-07\",\"GetConfiguration\",{\"key\":[\"OCPP.Nonexistent.Key\"]}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "unknownKey": [
+                "OCPP.Nonexistent.Key"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-08",
+      "module": "Core/ClearCache",
+      "priority": "P1",
+      "core": false,
+      "name": "ClearCache 的应答 status 只能是 Accepted 或 Rejected",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 ClearCache；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-08\",\"ClearCache\",{}]"
+      ],
+      "expect": "Accepted / Rejected",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT，status 属于 {Accepted, Rejected}",
+      "criteria": "OCPP 1.6 ClearCache.conf：status 枚举仅 Accepted / Rejected",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 ClearCache",
+            "frame": "[2,\"OC-CORE-08\",\"ClearCache\",{}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-09",
+      "module": "Core/DataTransfer",
+      "priority": "P1",
+      "core": false,
+      "name": "DataTransfer 到未知 vendorId 时 status 在协议枚举内",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 DataTransfer vendorId=ocpp.conformance.unknown；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-09\",\"DataTransfer\",{\"vendorId\":\"ocpp.conformance.unknown\",\"messageId\":\"probe\",\"data\":\"{}\"}]"
+      ],
+      "expect": "Accepted / UnknownVendorId",
+      "wait_seconds": 0,
+      "expected": "status 属于 {Accepted, Rejected, UnknownMessageId, UnknownVendorId}",
+      "criteria": "OCPP 1.6 DataTransfer.conf：status 四种取值；不认识 vendor 时应回 UnknownVendorId",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 DataTransfer vendorId=ocpp.conformance.unknown",
+            "frame": "[2,\"OC-CORE-09\",\"DataTransfer\",{\"vendorId\":\"ocpp.conformance.unknown\",\"messageId\":\"probe\",\"data\":\"{}\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected",
+                  "UnknownMessageId",
+                  "UnknownVendorId"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-10",
+      "module": "Core/RemoteStartTransaction",
+      "priority": "P0",
+      "core": true,
+      "name": "RemoteStartTransaction 的应答 status 只能是 Accepted 或 Rejected",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 RemoteStartTransaction connectorId=1 idTag=OC-TAG-01；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-10\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-01\"}]"
+      ],
+      "expect": "Accepted / Rejected",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT，status 属于 {Accepted, Rejected}",
+      "criteria": "OCPP 1.6 RemoteStartTransaction.conf：Accepted 表示桩将发起交易，不代表已经开始充电（开始充电以 StartTransaction 为准）",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 RemoteStartTransaction connectorId=1 idTag=OC-TAG-01",
+            "frame": "[2,\"OC-CORE-10\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-01\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected"
+                ]
+              }
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "kind": "C",
+            "advance_on": "request",
+            "text": "受理后等待桩上报 StartTransaction（不强制）",
+            "await": {
+              "action": "StartTransaction",
+              "match": {
+                "connectorId": 1
+              },
+              "timeout": 15,
+              "on_timeout": "continue"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-CORE-11",
+      "module": "Core/RemoteStopTransaction",
+      "priority": "P1",
+      "core": false,
+      "name": "RemoteStopTransaction 对未知 transactionId 的应答在协议枚举内",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 RemoteStopTransaction transactionId=999999；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-CORE-11\",\"RemoteStopTransaction\",{\"transactionId\":999999}]"
+      ],
+      "expect": "Rejected",
+      "wait_seconds": 0,
+      "expected": "status 属于 {Accepted, Rejected}；未知交易合规应答为 Rejected",
+      "criteria": "OCPP 1.6 RemoteStopTransaction.conf：status 只有 Accepted / Rejected；交易不存在时应为 Rejected",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 RemoteStopTransaction transactionId=999999",
+            "frame": "[2,\"OC-CORE-11\",\"RemoteStopTransaction\",{\"transactionId\":999999}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-TRG-01",
+      "module": "RemoteTrigger/BootNotification",
+      "priority": "P0",
+      "core": true,
+      "name": "TriggerMessage(BootNotification) 受理后必须真的上报 BootNotification",
+      "precondition": "桩已连接并完成注册；整机空闲，允许主动上报",
+      "steps": "1) 下发 TriggerMessage requestedMessage=BootNotification；2) 记录应答；3) 等待桩上报 BootNotification",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-TRG-01\",\"TriggerMessage\",{\"requestedMessage\":\"BootNotification\"}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "应答 Accepted 后收到 BootNotification，且含 chargePointVendor / chargePointModel",
+      "criteria": "OCPP 1.6 TriggerMessage：Core 桩必须支持这 6 种触发；应答 Accepted 即表示将发送",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 TriggerMessage requestedMessage=BootNotification",
+            "frame": "[2,\"OC-TRG-01\",\"TriggerMessage\",{\"requestedMessage\":\"BootNotification\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted"
+                ]
+              }
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "kind": "C",
+            "advance_on": "request",
+            "text": "等待桩上报 BootNotification",
+            "await": {
+              "action": "BootNotification",
+              "match": {
+                "chargePointVendor": {
+                  "$exists": true
+                },
+                "chargePointModel": {
+                  "$exists": true
+                }
+              },
+              "timeout": 15,
+              "on_timeout": "fail"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-TRG-02",
+      "module": "RemoteTrigger/Heartbeat",
+      "priority": "P0",
+      "core": true,
+      "name": "TriggerMessage(Heartbeat) 受理后必须真的上报 Heartbeat",
+      "precondition": "桩已连接并完成注册；整机空闲，允许主动上报",
+      "steps": "1) 下发 TriggerMessage requestedMessage=Heartbeat；2) 记录应答；3) 等待 Heartbeat",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-TRG-02\",\"TriggerMessage\",{\"requestedMessage\":\"Heartbeat\"}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "应答 Accepted 后收到 Heartbeat（payload 按协议为空对象）",
+      "criteria": "OCPP 1.6 TriggerMessage + Heartbeat.req：Heartbeat 没有 payload 字段，只校验消息本身到达",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 TriggerMessage requestedMessage=Heartbeat",
+            "frame": "[2,\"OC-TRG-02\",\"TriggerMessage\",{\"requestedMessage\":\"Heartbeat\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted"
+                ]
+              }
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "kind": "C",
+            "advance_on": "request",
+            "text": "等待桩上报 Heartbeat",
+            "await": {
+              "action": "Heartbeat",
+              "match": {
+                "$any": true
+              },
+              "timeout": 15,
+              "on_timeout": "fail"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-TRG-03",
+      "module": "RemoteTrigger/StatusNotification",
+      "priority": "P0",
+      "core": true,
+      "name": "TriggerMessage(StatusNotification) 受理后必须带上必填字段上报",
+      "precondition": "桩已连接并完成注册；整机空闲，允许主动上报",
+      "steps": "1) 下发 TriggerMessage requestedMessage=StatusNotification connectorId=1；2) 记录应答；3) 等待 StatusNotification",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-TRG-03\",\"TriggerMessage\",{\"requestedMessage\":\"StatusNotification\",\"connectorId\":1}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "收到 StatusNotification，含 connectorId / errorCode / status",
+      "criteria": "OCPP 1.6 StatusNotification.req：connectorId、errorCode、status 均为必填",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 TriggerMessage requestedMessage=StatusNotification connectorId=1",
+            "frame": "[2,\"OC-TRG-03\",\"TriggerMessage\",{\"requestedMessage\":\"StatusNotification\",\"connectorId\":1}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted"
+                ]
+              }
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "kind": "C",
+            "advance_on": "request",
+            "text": "等待桩上报 StatusNotification",
+            "await": {
+              "action": "StatusNotification",
+              "match": {
+                "connectorId": {
+                  "$exists": true
+                },
+                "errorCode": {
+                  "$exists": true
+                },
+                "status": {
+                  "$exists": true
+                }
+              },
+              "timeout": 15,
+              "on_timeout": "fail"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-TRG-04",
+      "module": "RemoteTrigger/MeterValues",
+      "priority": "P0",
+      "core": true,
+      "name": "TriggerMessage(MeterValues) 受理后必须上报 MeterValues",
+      "precondition": "桩已连接并完成注册；整机空闲，允许主动上报",
+      "steps": "1) 下发 TriggerMessage requestedMessage=MeterValues connectorId=1；2) 记录应答；3) 等待 MeterValues",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-TRG-04\",\"TriggerMessage\",{\"requestedMessage\":\"MeterValues\",\"connectorId\":1}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "收到 MeterValues，含 meterValue 数组",
+      "criteria": "OCPP 1.6 MeterValues.req：meterValue 必填，至少一个采样",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 TriggerMessage requestedMessage=MeterValues connectorId=1",
+            "frame": "[2,\"OC-TRG-04\",\"TriggerMessage\",{\"requestedMessage\":\"MeterValues\",\"connectorId\":1}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted"
+                ]
+              }
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "kind": "C",
+            "advance_on": "request",
+            "text": "等待桩上报 MeterValues",
+            "await": {
+              "action": "MeterValues",
+              "match": {
+                "meterValue": {
+                  "$exists": true
+                }
+              },
+              "timeout": 15,
+              "on_timeout": "fail"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-TRG-05",
+      "module": "RemoteTrigger/DiagnosticsStatusNotification",
+      "priority": "P1",
+      "core": false,
+      "name": "TriggerMessage(DiagnosticsStatusNotification) 受理后必须上报",
+      "precondition": "桩已连接并完成注册；整机空闲，允许主动上报",
+      "steps": "1) 下发 TriggerMessage requestedMessage=DiagnosticsStatusNotification；2) 记录应答；3) 等待该上报",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-TRG-05\",\"TriggerMessage\",{\"requestedMessage\":\"DiagnosticsStatusNotification\"}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "收到 DiagnosticsStatusNotification，status 属于协议四种取值",
+      "criteria": "OCPP 1.6 DiagnosticsStatusNotification.req：status 枚举 Idle/Uploaded/UploadFailed/Uploading",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 TriggerMessage requestedMessage=DiagnosticsStatusNotification",
+            "frame": "[2,\"OC-TRG-05\",\"TriggerMessage\",{\"requestedMessage\":\"DiagnosticsStatusNotification\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted"
+                ]
+              }
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "kind": "C",
+            "advance_on": "request",
+            "text": "等待桩上报 DiagnosticsStatusNotification",
+            "await": {
+              "action": "DiagnosticsStatusNotification",
+              "match": {
+                "status": {
+                  "$in": [
+                    "Idle",
+                    "Uploaded",
+                    "UploadFailed",
+                    "Uploading"
+                  ]
+                }
+              },
+              "timeout": 15,
+              "on_timeout": "fail"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-TRG-06",
+      "module": "RemoteTrigger/FirmwareStatusNotification",
+      "priority": "P1",
+      "core": false,
+      "name": "TriggerMessage(FirmwareStatusNotification) 受理后必须上报",
+      "precondition": "桩已连接并完成注册；整机空闲，允许主动上报",
+      "steps": "1) 下发 TriggerMessage requestedMessage=FirmwareStatusNotification；2) 记录应答；3) 等待该上报",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-TRG-06\",\"TriggerMessage\",{\"requestedMessage\":\"FirmwareStatusNotification\"}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "收到 FirmwareStatusNotification，status 属于协议七种取值",
+      "criteria": "OCPP 1.6 FirmwareStatusNotification.req：status 枚举含 Downloaded/DownloadFailed/Downloading/Idle/Installed/InstallationFailed/Installing",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 TriggerMessage requestedMessage=FirmwareStatusNotification",
+            "frame": "[2,\"OC-TRG-06\",\"TriggerMessage\",{\"requestedMessage\":\"FirmwareStatusNotification\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted"
+                ]
+              }
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "kind": "C",
+            "advance_on": "request",
+            "text": "等待桩上报 FirmwareStatusNotification",
+            "await": {
+              "action": "FirmwareStatusNotification",
+              "match": {
+                "status": {
+                  "$in": [
+                    "Idle",
+                    "Downloaded",
+                    "DownloadFailed",
+                    "Downloading",
+                    "Installed",
+                    "InstallationFailed",
+                    "Installing"
+                  ]
+                }
+              },
+              "timeout": 15,
+              "on_timeout": "fail"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-FW-01",
+      "module": "Firmware/UpdateFirmware",
+      "priority": "P1",
+      "core": false,
+      "name": "UpdateFirmware 必须被受理并给出 CALLRESULT（应答体按协议为空）",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 UpdateFirmware（location + retrieveDate）；2) 记录应答",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-FW-01\",\"UpdateFirmware\",{\"location\":\"http://127.0.0.1/fw.bin\",\"retrieveDate\":\"<NOW+1h>\",\"retries\":1,\"retryInterval\":60}]"
+      ],
+      "expect": "收到 CALLRESULT",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT；UpdateFirmware.conf 无必填字段，只要求应答到达",
+      "criteria": "OCPP 1.6 UpdateFirmware.conf：应答体为空对象，判定以“收到应答”为准",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 UpdateFirmware（location + retrieveDate）",
+            "frame": "[2,\"OC-FW-01\",\"UpdateFirmware\",{\"location\":\"http://127.0.0.1/fw.bin\",\"retrieveDate\":\"<NOW+1h>\",\"retries\":1,\"retryInterval\":60}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "$any": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-FW-02",
+      "module": "Firmware/GetDiagnostics",
+      "priority": "P1",
+      "core": false,
+      "name": "GetDiagnostics 必须被受理并给出 CALLRESULT",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 GetDiagnostics（location + retries）；2) 记录应答",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-FW-02\",\"GetDiagnostics\",{\"location\":\"http://127.0.0.1/diag\",\"retries\":1,\"retryInterval\":60}]"
+      ],
+      "expect": "收到 CALLRESULT（fileName 可选）",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT；fileName 为可选字段",
+      "criteria": "OCPP 1.6 GetDiagnostics.conf：filename 可选，不能因为没有 fileName 判失败",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 GetDiagnostics（location + retries）",
+            "frame": "[2,\"OC-FW-02\",\"GetDiagnostics\",{\"location\":\"http://127.0.0.1/diag\",\"retries\":1,\"retryInterval\":60}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "$any": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-LAL-01",
+      "module": "LocalAuthList/GetLocalListVersion",
+      "priority": "P1",
+      "core": false,
+      "name": "GetLocalListVersion 必须返回 listVersion",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 GetLocalListVersion；2) 记录应答；3) 核对 listVersion",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-LAL-01\",\"GetLocalListVersion\",{}]"
+      ],
+      "expect": "listVersion 为整数（初始 0）",
+      "wait_seconds": 0,
+      "expected": "收到 CALLRESULT，含 listVersion",
+      "criteria": "OCPP 1.6 GetLocalListVersion.conf：listVersion 必填，本地列表版本初始为 0",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 GetLocalListVersion",
+            "frame": "[2,\"OC-LAL-01\",\"GetLocalListVersion\",{}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "listVersion": {
+                "$exists": true
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-LAL-02",
+      "module": "LocalAuthList/SendLocalList",
+      "priority": "P1",
+      "core": false,
+      "name": "SendLocalList(Full) 的应答 status 在协议枚举内",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 SendLocalList listVersion=1 updateType=Full；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-LAL-02\",\"SendLocalList\",{\"listVersion\":1,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-01\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "status 属于 {Accepted, Failed, NotSupported, VersionMismatch}",
+      "criteria": "OCPP 1.6 SendLocalList.conf：status 四种取值",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 SendLocalList listVersion=1 updateType=Full",
+            "frame": "[2,\"OC-LAL-02\",\"SendLocalList\",{\"listVersion\":1,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-01\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Failed",
+                  "NotSupported",
+                  "VersionMismatch"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-LAL-03",
+      "module": "LocalAuthList/SendLocalList",
+      "priority": "P0",
+      "core": true,
+      "name": "Differential 下发不高于当前版本时必须回 VersionMismatch",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 SendLocalList listVersion=0 updateType=Differential；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-LAL-03\",\"SendLocalList\",{\"listVersion\":0,\"updateType\":\"Differential\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-02\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]"
+      ],
+      "expect": "VersionMismatch",
+      "wait_seconds": 0,
+      "expected": "status 必须为 VersionMismatch",
+      "criteria": "OCPP 1.6 SendLocalList：本地列表版本初始为 0；Differential 的 listVersion 必须高于当前版本，否则必须回 VersionMismatch",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 SendLocalList listVersion=0 updateType=Differential",
+            "frame": "[2,\"OC-LAL-03\",\"SendLocalList\",{\"listVersion\":0,\"updateType\":\"Differential\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-02\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "VersionMismatch"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-RSV-01",
+      "module": "Reservation/ReserveNow",
+      "priority": "P1",
+      "core": false,
+      "name": "ReserveNow 的应答 status 在协议枚举内",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 ReserveNow connectorId=1 reservationId=1001；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-RSV-01\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-01\",\"reservationId\":1001}]"
+      ],
+      "expect": "Accepted / Occupied",
+      "wait_seconds": 0,
+      "expected": "status 属于 {Accepted, Faulted, Occupied, Rejected, Unavailable}",
+      "criteria": "OCPP 1.6 ReserveNow.conf：status 五种取值；Occupied 表示枪被占用而拒绝",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 ReserveNow connectorId=1 reservationId=1001",
+            "frame": "[2,\"OC-RSV-01\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-01\",\"reservationId\":1001}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Faulted",
+                  "Occupied",
+                  "Rejected",
+                  "Unavailable"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-RSV-02",
+      "module": "Reservation/CancelReservation",
+      "priority": "P2",
+      "core": false,
+      "name": "CancelReservation 的应答 status 只能是 Accepted 或 Rejected",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 CancelReservation reservationId=1001；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-RSV-02\",\"CancelReservation\",{\"reservationId\":1001}]"
+      ],
+      "expect": "Accepted / Rejected",
+      "wait_seconds": 0,
+      "expected": "status 属于 {Accepted, Rejected}",
+      "criteria": "OCPP 1.6 CancelReservation.conf：status 两种取值，不存在的预约回 Rejected",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 CancelReservation reservationId=1001",
+            "frame": "[2,\"OC-RSV-02\",\"CancelReservation\",{\"reservationId\":1001}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-SCH-01",
+      "module": "SmartCharging/SetChargingProfile",
+      "priority": "P1",
+      "core": false,
+      "name": "SetChargingProfile 的应答 status 在协议枚举内",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 SetChargingProfile（TxDefaultProfile，limit=16A）；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-SCH-01\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":201,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "status 属于 {Accepted, Rejected, NotSupported}",
+      "criteria": "OCPP 1.6 SetChargingProfile.conf：status 三种取值",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 SetChargingProfile（TxDefaultProfile，limit=16A）",
+            "frame": "[2,\"OC-SCH-01\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":201,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected",
+                  "NotSupported"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-SCH-02",
+      "module": "SmartCharging/ClearChargingProfile",
+      "priority": "P1",
+      "core": false,
+      "name": "ClearChargingProfile 的应答 status 只能是 Accepted 或 Unknown",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 ClearChargingProfile id=201；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-SCH-02\",\"ClearChargingProfile\",{\"id\":201}]"
+      ],
+      "expect": "Accepted / Unknown",
+      "wait_seconds": 0,
+      "expected": "status 属于 {Accepted, Unknown}",
+      "criteria": "OCPP 1.6 ClearChargingProfile.conf：Unknown 表示没有匹配的曲线可清除",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 ClearChargingProfile id=201",
+            "frame": "[2,\"OC-SCH-02\",\"ClearChargingProfile\",{\"id\":201}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Unknown"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-SCH-03",
+      "module": "SmartCharging/GetCompositeSchedule",
+      "priority": "P1",
+      "core": false,
+      "name": "GetCompositeSchedule 的应答 status 只能是 Accepted 或 Rejected",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发 GetCompositeSchedule connectorId=1 duration=3600；2) 记录应答；3) 核对 status",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-SCH-03\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":3600,\"chargingRateUnit\":\"A\"}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "status 属于 {Accepted, Rejected}；Accepted 时应带 connectorId 与 chargingSchedule",
+      "criteria": "OCPP 1.6 GetCompositeSchedule.conf：Accepted 时 chargingSchedule 必填，其内容随设备曲线而定，不在此断言",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发 GetCompositeSchedule connectorId=1 duration=3600",
+            "frame": "[2,\"OC-SCH-03\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":3600,\"chargingRateUnit\":\"A\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": {
+                "$in": [
+                  "Accepted",
+                  "Rejected"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-ERR-01",
+      "module": "Protocol/CallError",
+      "priority": "P0",
+      "core": true,
+      "name": "未知 Action 必须以 CALLERROR NotImplemented 应答",
+      "precondition": "桩已连接并完成注册；1 号枪空闲（无进行中的交易）",
+      "steps": "1) 下发平台自定义 Action VendorSpecificDiagnostics；2) 记录应答；3) 核对 CALLERROR code",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-ERR-01\",\"VendorSpecificDiagnostics\",{\"probe\":1}]"
+      ],
+      "expect": "CALLERROR code=NotImplemented",
+      "wait_seconds": 0,
+      "expected": "收到 CALLERROR，code 为 NotImplemented",
+      "criteria": "OCPP 1.6 错误处理：接收方不认识请求的 Action 时必须回 NotImplemented，不得静默丢弃或回 CALLRESULT",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "kind": "A",
+            "advance_on": "conf",
+            "text": "1) 下发平台自定义 Action VendorSpecificDiagnostics",
+            "frame": "[2,\"OC-ERR-01\",\"VendorSpecificDiagnostics\",{\"probe\":1}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "code": "NotImplemented"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-ST-01",
+      "module": "State/ChangeConfiguration",
+      "priority": "P0",
+      "core": true,
+      "name": "配置改完必须能读回来（ChangeConfiguration → GetConfiguration）",
+      "precondition": "桩已连接并完成注册",
+      "steps": "1) ChangeConfiguration HeartbeatInterval=37；2) 记录应答；3) GetConfiguration 读回 HeartbeatInterval",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-ST-01-C\",\"ChangeConfiguration\",{\"key\":\"HeartbeatInterval\",\"value\":\"37\"}]",
+        "[2,\"OC-ST-01-G\",\"GetConfiguration\",{\"key\":[\"HeartbeatInterval\"]}]"
+      ],
+      "expect": "Accepted，且回读为 37",
+      "wait_seconds": 0,
+      "expected": "应答 Accepted；随后 GetConfiguration 返回 value=37",
+      "criteria": "OCPP 1.6 ChangeConfiguration.conf Accepted 的含义是“配置已生效”，GetConfiguration 必须反映新值；HeartbeatInterval 是可写键",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 ChangeConfiguration",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-01-C\",\"ChangeConfiguration\",{\"key\":\"HeartbeatInterval\",\"value\":\"37\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "读回 HeartbeatInterval",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-01-G\",\"GetConfiguration\",{\"key\":[\"HeartbeatInterval\"]}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "configurationKey": [
+                {
+                  "key": "HeartbeatInterval",
+                  "readonly": false,
+                  "value": "37"
+                }
+              ],
+              "unknownKey": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-ST-02",
+      "module": "State/SetChargingProfile",
+      "priority": "P0",
+      "core": true,
+      "name": "曲线下发后组合曲线必须反映该限值",
+      "precondition": "桩已连接并完成注册；无历史曲线",
+      "steps": "1) SetChargingProfile limit=13.5A；2) 记录应答；3) GetCompositeSchedule 读回曲线",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-ST-02-S\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":301,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":13.5}]}}}]",
+        "[2,\"OC-ST-02-G\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":3600,\"chargingRateUnit\":\"A\"}]"
+      ],
+      "expect": "Accepted，曲线可读回 13.5A",
+      "wait_seconds": 0,
+      "expected": "应答 Accepted；组合曲线里出现 startPeriod=0、limit=13.5 的周期",
+      "criteria": "OCPP 1.6 GetCompositeSchedule.conf：Accepted 时必须给出 chargingSchedule；SetChargingProfile 受理了曲线，组合曲线就不能是空的或另一条",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发限值 13.5A 的曲线",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-02-S\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":301,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":13.5}]}}}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "读取组合曲线",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-02-G\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":3600,\"chargingRateUnit\":\"A\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted",
+              "connectorId": 1,
+              "chargingSchedule": {
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [
+                  {
+                    "startPeriod": 0,
+                    "limit": 13.5
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-ST-03",
+      "module": "State/Reservation",
+      "priority": "P0",
+      "core": true,
+      "name": "预约生命周期：同号重复预约必须拒绝，取消后不能再取消",
+      "precondition": "桩已连接并完成注册；1 号枪空闲且无预约",
+      "steps": "1) ReserveNow reservationId=2001；2) 同号再约一次；3) CancelReservation 2001；4) 再取消一次",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-ST-03-R1\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-03\",\"reservationId\":2001}]",
+        "[2,\"OC-ST-03-R2\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-03\",\"reservationId\":2001}]",
+        "[2,\"OC-ST-03-C1\",\"CancelReservation\",{\"reservationId\":2001}]",
+        "[2,\"OC-ST-03-C2\",\"CancelReservation\",{\"reservationId\":2001}]"
+      ],
+      "expect": "Accepted / Rejected / Accepted / Rejected",
+      "wait_seconds": 0,
+      "expected": "同号第二次 Rejected；取消一次 Accepted，再取消 Rejected",
+      "criteria": "OCPP 1.6 ReserveNow.conf：同一 reservationId 已存在时必须拒绝；CancelReservation 对不存在的预约必须 Rejected",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "预约 2001",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-03-R1\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-03\",\"reservationId\":2001}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "同号重复预约",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-03-R2\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-03\",\"reservationId\":2001}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Rejected"
+            }
+          },
+          {
+            "no": 3,
+            "stage": "assert",
+            "text": "取消 2001",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-03-C1\",\"CancelReservation\",{\"reservationId\":2001}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 4,
+            "stage": "assert",
+            "text": "再次取消 2001",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-03-C2\",\"CancelReservation\",{\"reservationId\":2001}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Rejected"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-ST-04",
+      "module": "State/RemoteStart",
+      "priority": "P0",
+      "core": true,
+      "name": "远程启动受理后必须真的发起交易（StartTransaction 到达）",
+      "precondition": "桩已连接并完成注册；1 号枪空闲，无进行中的交易",
+      "steps": "1) RemoteStartTransaction；2) 等桩上报 StartTransaction",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-ST-04-RS\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-02\"}]"
+      ],
+      "expect": "Accepted + StartTransaction",
+      "wait_seconds": 0,
+      "expected": "应答 Accepted 后收到 StartTransaction（connectorId=1、idTag 一致）",
+      "criteria": "OCPP 1.6 RemoteStartTransaction：Accepted 表示桩将发起交易，交易以 StartTransaction 为准；只回 Accepted 不发起属于伪实现",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 RemoteStartTransaction",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-04-RS\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-02\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "等待 StartTransaction",
+            "kind": "C",
+            "advance_on": "request",
+            "await": {
+              "action": "StartTransaction",
+              "match": {
+                "connectorId": 1,
+                "idTag": "OC-TAG-02"
+              },
+              "timeout": 20,
+              "on_timeout": "fail"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-ST-05",
+      "module": "State/RemoteStop",
+      "priority": "P0",
+      "core": true,
+      "name": "远程停止必须结束当前交易并回到 Available",
+      "precondition": "桩已连接并完成注册；1 号枪空闲",
+      "steps": "1) RemoteStartTransaction；2) 等 StartTransaction；3) RemoteStopTransaction（本次交易号）；4) 等 StatusNotification Available",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-ST-04-RS\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-02\"}]",
+        "[2,\"OC-ST-05-RS\",\"RemoteStopTransaction\",{\"transactionId\":<RUN_TRANSACTION_ID>}]"
+      ],
+      "expect": "Accepted + StopTransaction + Available",
+      "wait_seconds": 0,
+      "expected": "停止受理后交易结束，枪回到 Available",
+      "criteria": "OCPP 1.6 RemoteStopTransaction：Accepted 表示交易将停止；交易结束后桩必须上报 StatusNotification Available",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 RemoteStartTransaction",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-04-RS\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-02\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "等待 StartTransaction",
+            "kind": "C",
+            "advance_on": "request",
+            "await": {
+              "action": "StartTransaction",
+              "match": {
+                "connectorId": 1
+              },
+              "timeout": 20,
+              "on_timeout": "fail"
+            }
+          },
+          {
+            "no": 3,
+            "stage": "assert",
+            "text": "用本笔交易号远程停止",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-05-RS\",\"RemoteStopTransaction\",{\"transactionId\":<RUN_TRANSACTION_ID>}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "interval": {
+              "mode": "dynamic",
+              "seconds": 1
+            },
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 4,
+            "stage": "assert",
+            "text": "等待回到 Available",
+            "kind": "C",
+            "advance_on": "request",
+            "await": {
+              "action": "StatusNotification",
+              "match": {
+                "connectorId": 1,
+                "status": "Available"
+              },
+              "timeout": 15,
+              "on_timeout": "fail"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-OCC-01",
+      "module": "Occupancy/RemoteStart",
+      "priority": "P1",
+      "core": false,
+      "name": "枪已在充电时，第二次远程启动应被拒",
+      "precondition": "1 号枪空闲，无进行中的交易",
+      "steps": "1) 远程启动并等到 StartTransaction；2) 再下发一次远程启动；3) 记应答",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-OCC-01-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-A\"}]",
+        "[2,\"OC-OCC-01-B\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-B\"}]"
+      ],
+      "expect": "Accepted / Rejected",
+      "wait_seconds": 0,
+      "expected": "交易建立后，第二次远程启动被拒",
+      "criteria": "CP Studio 参考实现策略（非 OCPP 1.6 强制）：已有交易时 RemoteStartTransaction 回 Rejected。换设备需按厂商文档重写依据，并走 profile 白名单",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "远程启动（占用 1 号枪）",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-OCC-01-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-A\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "等桩上报 StartTransaction",
+            "kind": "C",
+            "advance_on": "request",
+            "await": {
+              "action": "StartTransaction",
+              "match": {
+                "connectorId": 1
+              },
+              "timeout": 20,
+              "on_timeout": "fail"
+            }
+          },
+          {
+            "no": 3,
+            "stage": "assert",
+            "text": "枪忙时再次远程启动",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-OCC-01-B\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-B\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Rejected"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-OCC-02",
+      "module": "Occupancy/Reservation",
+      "priority": "P1",
+      "core": false,
+      "name": "枪被他人预约时，远程启动应被拒",
+      "precondition": "1 号枪空闲且无预约",
+      "steps": "1) 用 TAG-A 预约 1 号枪；2) 用 TAG-B 远程启动；3) 记应答",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-OCC-02-R\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"TAG-A\",\"reservationId\":3001}]",
+        "[2,\"OC-OCC-02-S\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"TAG-B\"}]"
+      ],
+      "expect": "Accepted / Rejected",
+      "wait_seconds": 0,
+      "expected": "预约占用期间，其他卡不能远程启动该枪",
+      "criteria": "CP Studio 参考实现策略（非协议强制）：枪被不同 idTag 预约时，RemoteStartTransaction 回 Rejected；换设备需按厂商文档重写",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "预约 1 号枪",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-OCC-02-R\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"TAG-A\",\"reservationId\":3001}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "用另一张卡远程启动",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-OCC-02-S\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"TAG-B\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Rejected"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-OCC-03",
+      "module": "Occupancy/ChangeAvailability",
+      "priority": "P2",
+      "core": false,
+      "name": "充电中改可用性应回 Scheduled（交易结束后生效）",
+      "precondition": "1 号枪空闲",
+      "steps": "1) 远程启动并等到充电；2) ChangeAvailability Inoperative；3) 记应答",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-OCC-03-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-C\"}]",
+        "[2,\"OC-OCC-03-V\",\"ChangeAvailability\",{\"connectorId\":1,\"type\":\"Inoperative\"}]"
+      ],
+      "expect": "Accepted / Scheduled",
+      "wait_seconds": 0,
+      "expected": "充电中改可用性不立即生效，回 Scheduled",
+      "criteria": "CP Studio 参考实现策略（非协议强制）：交易进行中申请改为 Inoperative 时，ChangeAvailability 回 Scheduled；换设备需按厂商文档重写",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "远程启动",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-OCC-03-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-C\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "等桩上报 StartTransaction",
+            "kind": "C",
+            "advance_on": "request",
+            "await": {
+              "action": "StartTransaction",
+              "match": {
+                "connectorId": 1
+              },
+              "timeout": 20,
+              "on_timeout": "fail"
+            }
+          },
+          {
+            "no": 3,
+            "stage": "assert",
+            "text": "充电中把枪设为不可用",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-OCC-03-V\",\"ChangeAvailability\",{\"connectorId\":1,\"type\":\"Inoperative\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Scheduled"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-OCC-04",
+      "module": "Occupancy/UnlockConnector",
+      "priority": "P2",
+      "core": false,
+      "name": "充电中解锁应回 UnlockFailed",
+      "precondition": "1 号枪空闲",
+      "steps": "1) 远程启动并等到充电；2) UnlockConnector；3) 记应答",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-OCC-04-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-D\"}]",
+        "[2,\"OC-OCC-04-U\",\"UnlockConnector\",{\"connectorId\":1}]"
+      ],
+      "expect": "Accepted / UnlockFailed",
+      "wait_seconds": 0,
+      "expected": "充电中不允许解锁，回 UnlockFailed",
+      "criteria": "CP Studio 参考实现策略（非协议强制）：交易进行中 UnlockConnector 回 UnlockFailed；换设备需按厂商文档重写",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "远程启动",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-OCC-04-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-D\"}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "等桩上报 StartTransaction",
+            "kind": "C",
+            "advance_on": "request",
+            "await": {
+              "action": "StartTransaction",
+              "match": {
+                "connectorId": 1
+              },
+              "timeout": 20,
+              "on_timeout": "fail"
+            }
+          },
+          {
+            "no": 3,
+            "stage": "assert",
+            "text": "充电中解锁枪",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-OCC-04-U\",\"UnlockConnector\",{\"connectorId\":1}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "UnlockFailed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-OCC-05",
+      "module": "Occupancy/TxProfile",
+      "priority": "P1",
+      "core": false,
+      "name": "没有进行中的交易时，TxProfile 应被拒",
+      "precondition": "1 号枪空闲，无进行中的交易",
+      "steps": "1) 下发 TxProfile 曲线；2) 记应答",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-OCC-05-T\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":701,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10.0}]}}}]"
+      ],
+      "expect": "Rejected",
+      "wait_seconds": 0,
+      "expected": "TxProfile 需要有进行中的交易，空闲时被拒",
+      "criteria": "CP Studio 参考实现策略（非协议强制）：TxProfile 是交易级曲线，没有进行中的交易时 SetChargingProfile 回 Rejected；换设备需按厂商文档重写",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "无交易时下发 TxProfile",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-OCC-05-T\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":701,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10.0}]}}}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Rejected"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "OC-ST-06",
+      "module": "State/LocalAuthList",
+      "priority": "P1",
+      "core": false,
+      "name": "本地名单下发后版本号必须读回",
+      "precondition": "桩已连接并完成注册",
+      "steps": "1) SendLocalList listVersion=2 Full；2) GetLocalListVersion 读回",
+      "prepare": [],
+      "messages": [
+        "[2,\"OC-ST-06-S\",\"SendLocalList\",{\"listVersion\":2,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-04\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]",
+        "[2,\"OC-ST-06-G\",\"GetLocalListVersion\",{}]"
+      ],
+      "expect": "Accepted，版本读回 2",
+      "wait_seconds": 0,
+      "expected": "应答 Accepted；GetLocalListVersion 返回 2",
+      "criteria": "OCPP 1.6 SendLocalList：受理后本地列表版本即更新，GetLocalListVersion 必须返回新版本",
+      "step_defs": {
+        "conf_timeout": 10,
+        "setup_on_fail": "abort",
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发本地名单 v2",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-06-S\",\"SendLocalList\",{\"listVersion\":2,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-04\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "读回版本号",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"OC-ST-06-G\",\"GetLocalListVersion\",{}]",
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "listVersion": 2
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "templates": []
+}

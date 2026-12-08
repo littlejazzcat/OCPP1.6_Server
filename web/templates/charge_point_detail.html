@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<style>.container { max-width: 100% !important; margin: 0 !important; padding: 0 !important; }</style>
+<style>.container { max-width:100% !important; margin:0 !important; padding:0 !important; }</style>
 
 <!-- ========== 顶栏：连接状态 ========== -->
 <div class="conn-bar">
@@ -8,14 +8,14 @@
     <span class="conn-dot {% if cp.online %}online{% else %}offline{% endif %}" id="conn-dot"></span>
     <strong>{{ cp.charge_box_id }}</strong>
     <span class="conn-status {% if cp.online %}online{% else %}offline{% endif %}" id="conn-status">{{ 'Connected' if cp.online else 'Disconnected' }}</span>
-    <span class="conn-meta">OCPP 1.6</span>
+    <span class="conn-meta" id="conn-proto">OCPP {{ protocol_version or '—' }}</span>
   </div>
   <div class="conn-device">
     <span>{{ cp.vendor or 'Unknown' }} {{ cp.model or '' }}</span>
     <span class="conn-fw">{{ cp.firmware_version or '-' }}</span>
   </div>
   {% if cp.serial_number %}
-  <div class="conn-serial">SN: {{ cp.serial_number }}</div>
+  <div class="conn-serial">SN:{{ cp.serial_number }}</div>
   {% endif %}
   <div class="conn-actions">
     <a href="/charge-points" class="btn btn-sm">← 返回列表</a>
@@ -31,7 +31,6 @@
       <button class="tab-btn active" data-tab="logs">📡 Logs</button>
       <button class="tab-btn" data-tab="handlers">⚙ Handlers</button>
       <button class="tab-btn" data-tab="config">🔧 Configuration</button>
-      <button class="tab-btn" data-tab="testing">🧪 Testing</button>
       <button class="tab-btn" data-tab="messages">✉ Messages</button>
       <span class="tab-extra" id="tab-extra"></span>
     </div>
@@ -47,7 +46,7 @@
         <button class="btn btn-sm" id="btn-next" onclick="goPage('next')">›</button>
         <button class="btn btn-sm" id="btn-last" onclick="goPage('last')">»</button>
         <span style="flex:1;"></span>
-        <select id="page-size-select" onchange="changePageSize()" style="padding:3px 6px;font-size:12px;border:1px solid #ddd;border-radius:4px;">
+        <select id="page-size-select" onchange="changePageSize()" style="padding:3px 6px;font-size:12px;border:1px solid var(--line);border-radius:4px;">
           <option value="10">10 / p</option>
           <option value="25">25 / p</option>
           <option value="40" selected>40 / p</option>
@@ -56,12 +55,38 @@
         </select>
         <button class="btn btn-sm" id="pause-btn" onclick="togglePause()">⏸ 暂停</button>
         <button class="btn btn-sm" id="theme-btn" onclick="toggleLogTheme()">🌙 暗色</button>
-        <button class="btn btn-sm" onclick="exportLog()" title="导出为文本">⬇ 导出</button>
+        <button class="btn btn-sm" id="rawmode-btn" onclick="toggleRawMode()" title="在原始报文与处理后报文之间切换">🧾 原始报文</button>
+        <select id="export-fmt" style="padding:3px 6px;font-size:12px;border:1px solid var(--line);border-radius:4px;" title="导出文件格式">
+          <option value="txt">TXT</option><option value="csv">CSV</option><option value="xlsx">Excel</option>
+        </select>
+        <select id="export-style" style="padding:3px 6px;font-size:12px;border:1px solid var(--line);border-radius:4px;" title="导出内容格式">
+          <option value="raw">原文</option><option value="summary">梳理</option>
+        </select>
+        <button class="btn btn-sm" onclick="exportLog()" title="导出该充电桩报文（JSON 原文）">⬇ 导出</button>
         <button class="btn btn-sm" onclick="exportRawLog()" title="导出原始 JSON 报文">📋 原始导出</button>
         <button class="btn btn-sm btn-danger" onclick="clearLog()" title="清除当前充电桩报文">🗑 清除</button>
       </div>
-      <div id="msg-status" class="msg-status" style="display:none;"></div>
-      <div id="message-log" class="log-container light">
+      <div class="log-filter-bar">
+        <span>筛选：</span>
+        <label>连接器
+          <select id="filter-connector" onchange="applyLogFilters()">
+            <option value="">全部</option>
+          </select>
+        </label>
+        <label>类型
+          <select id="filter-type" onchange="applyLogFilters()">
+            <option value="">全部</option>
+            <option value="request">请求</option>
+            <option value="response">回复</option>
+            <option value="error">错误</option>
+            <option value="alert">告警</option>
+          </select>
+        </label>
+        <label>标签 <input type="text" id="filter-tag" placeholder="idTag" oninput="applyLogFilters()"></label>
+        <button class="btn btn-sm" onclick="resetLogFilters()">清除筛选</button>
+        <span id="filter-count" class="filter-count"></span>
+      </div>
+      <div id="message-log" class="log-container dark">
         <div class="log-placeholder">等待报文...</div>
       </div>
     </div>
@@ -100,7 +125,7 @@
           <tr><td>ICCID</td><td>{{ cp.iccid or '-' }}</td></tr>
           <tr><td>IMSI</td><td>{{ cp.imsi or '-' }}</td></tr>
           <tr><td>电表类型</td><td>{{ cp.meter_type or '-' }}</td></tr>
-          <tr><td>最后心跳</td><td>{{ cp.last_heartbeat.strftime('%Y-%m-%d %H:%M:%S') if cp.last_heartbeat else '-' }}</td></tr>
+          <tr><td>最后心跳</td><td>{{ cp.last_heartbeat.strftime('%Y-%m-%d %H:%M:%S') if cp.last_heartbeat else '-'}}</td></tr>
         </table>
       </div>
       <div class="config-section">
@@ -124,53 +149,12 @@
       </div>
     </div>
 
-    <!-- Testing 标签页 -->
-    <div class="tab-content" id="tab-testing">
-      <div id="test-prompt" class="test-prompt" style="display:none;"></div>
-      <div class="test-toolbar">
-        <button class="btn btn-sm btn-primary" id="btn-test-start" onclick="startBatch()" title="自动执行所有勾选的测试项">▶ 开始测试</button>
-        <button class="btn btn-sm" id="btn-test-pause" onclick="pauseBatch()" title="当前用例完成后暂停">⏸ 暂停</button>
-        <button class="btn btn-sm" id="btn-test-export" onclick="exportResults()" title="导出已执行用例的结果为 Excel">📤 导出测试结果</button>
-        <button class="btn btn-sm btn-danger" id="btn-test-clear" onclick="clearResults()" title="清除当前执行结果">🗑 清除测试结果</button>
-        <span style="flex:1;"></span>
-        <span id="test-batch-status" class="test-batch-status"></span>
-        <span id="test-selected-count" class="test-selected-count"></span>
-      </div>
-      <div class="test-layout">
-        <div class="test-tree">
-          <div class="test-tree-head">
-            <span>用例列表</span>
-            <span id="test-case-count" class="test-count"></span>
-          </div>
-          <div id="test-tree-list" class="test-tree-list">
-            <p class="empty" style="padding:12px;">加载中...</p>
-          </div>
-        </div>
-        <div class="test-right">
-          <div class="test-panel" id="test-panel">
-            <div class="test-placeholder">← 选择左侧测试项开始</div>
-          </div>
-          <div class="test-log-wrap">
-            <div class="test-log-head">
-              <span>交互报文</span>
-              <span id="test-log-uid" class="test-uid-badge" style="display:none;"></span>
-              <span style="flex:1;"></span>
-              <button class="btn btn-sm" onclick="clearTestLog()">清空</button>
-            </div>
-            <div id="test-log" class="test-log">
-              <div class="test-log-empty">选中用例后显示对应报文（uid = 用例编号）</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <!-- Messages 标签页：下行报文构成编辑 -->
     <div class="tab-content" id="tab-messages">
       <div class="handler-toolbar">
         <span id="msgcfg-count">加载中...</span>
         <span style="flex:1;"></span>
-        <input type="text" id="msgcfg-search" placeholder="Search messages..." oninput="filterMsgCfgs()" style="padding:5px 10px;border:1px solid #ddd;border-radius:6px;font-size:12px;width:180px;">
+        <input type="text" id="msgcfg-search" placeholder="Search messages..." oninput="filterMsgCfgs()" style="padding:5px 10px;border:1px solid var(--line);border-radius:6px;font-size:12px;width:180px;">
         <button class="btn btn-sm filter-btn active" id="msgcfg-filter-all" onclick="setMsgFilter('all')">All</button>
         <button class="btn btn-sm filter-btn" id="msgcfg-filter-mod" onclick="setMsgFilter('modified')">Modified only</button>
         <button class="btn btn-sm" onclick="expandAllMsgCfgs(true)">展开全部</button>
@@ -188,6 +172,8 @@
     <div class="cmd-header">Commands</div>
     <input type="text" id="cmd-search" class="cmd-search" placeholder="Search commands..." oninput="filterCommands()">
     
+    <!-- 1.6 的命令组：2.0.1 的桩连上来时整块换成下面的 v201 组 -->
+    <div id="cmd-groups-16">
     <div class="cmd-group" data-group="transaction">
       <div class="cmd-group-title">Transaction Control</div>
       <button class="cmd-btn" onclick="sendCmd('remote-start')">▶ Remote Start Transaction</button>
@@ -197,28 +183,28 @@
     <div class="cmd-group" data-group="reset">
       <div class="cmd-group-title">Device Control</div>
       <button class="cmd-btn" onclick="sendCmd('reset', {reset_type:'Soft'})">🔄 Reset (Soft)</button>
-      <button class="cmd-btn btn-danger" onclick="sendCmd('reset', {reset_type:'Hard'})">⚠ Reset (Hard)</button>
+      <button class="cmd-btn btn-danger" onclick="sendCmd('reset', {reset_type:'Hard'})">🔄 Reset (Hard)</button>
       <button class="cmd-btn" onclick="sendCmd('unlock')">🔓 Unlock Connector</button>
       <button class="cmd-btn" onclick="sendCmd('change-availability')">🔌 Change Availability</button>
     </div>
 
     <div class="cmd-group" data-group="config">
       <div class="cmd-group-title">Configuration</div>
-      <button class="cmd-btn" onclick="sendCmd('change-config')">⚙ Change Configuration</button>
-      <button class="cmd-btn" onclick="sendCmd('get-config')">📋 Get Configuration</button>
-      <button class="cmd-btn" onclick="sendCmd('clear-cache')">🗑 Clear Cache</button>
+      <button class="cmd-btn" onclick="sendCmd('change-config')">✏️ Change Configuration</button>
+      <button class="cmd-btn" onclick="sendCmd('get-config')">🔎 Get Configuration</button>
+      <button class="cmd-btn" onclick="sendCmd('clear-cache')">🗑️ Clear Cache</button>
     </div>
 
     <div class="cmd-group" data-group="firmware">
       <div class="cmd-group-title">Firmware Management</div>
       <button class="cmd-btn" onclick="sendCmd('update-firmware')">📦 Update Firmware</button>
-      <button class="cmd-btn" onclick="sendCmd('get-diagnostics')">📊 Get Diagnostics</button>
+      <button class="cmd-btn" onclick="sendCmd('get-diagnostics')">🗂️ Get Diagnostics</button>
     </div>
 
     <div class="cmd-group" data-group="auth">
       <div class="cmd-group-title">Local Auth List Management</div>
-      <button class="cmd-btn" onclick="sendCmd('get-local-list')">📋 Get Local List Version</button>
-      <button class="cmd-btn" onclick="sendCmd('send-local-list')">📤 Send Local List</button>
+      <button class="cmd-btn" onclick="sendCmd('get-local-list')">📇 Get Local List Version</button>
+      <button class="cmd-btn" onclick="sendCmd('send-local-list')">📇 Send Local List</button>
     </div>
 
     <div class="cmd-group" data-group="smart">
@@ -242,31 +228,35 @@
     <div class="cmd-group" data-group="custom">
       <div class="cmd-group-title">Custom</div>
       <button class="cmd-btn" onclick="sendCmd('data-transfer')">📤 Send DataTransfer</button>
-      <button class="cmd-btn" onclick="sendCmd('raw-send')">✏ Raw Message</button>
+      <button class="cmd-btn" onclick="sendCmd('raw-send')">✏️ Raw Message</button>
     </div>
+    </div><!-- /cmd-groups-16 -->
+
+    <!-- 2.0.1 的命令组：按该桩协商到的版本渲染，每个报文类型一个按钮 -->
+    <div id="cmd-groups-201"></div>
 
     <!-- Handler 配置弹窗 -->
     <div id="handler-modal" class="cmd-modal" style="display:none;">
       <div class="cmd-modal-content" style="min-width:420px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <div style="font-size:12px;color:#999;">Configure handler</div>
-          <button onclick="closeHandlerModal()" style="border:none;background:none;cursor:pointer;font-size:18px;color:#999;">&times;</button>
+          <div style="font-size:12px;color:var(--dim);">Configure handler</div>
+          <button onclick="closeHandlerModal()" style="border:none;background:none;cursor:pointer;font-size:18px;color:var(--dim);">&times;</button>
         </div>
         <div class="cmd-modal-title" id="hmodal-title" style="font-size:16px;"></div>
-        <div id="hmodal-desc" style="font-size:13px;color:#666;margin:6px 0 16px;"></div>
+        <div id="hmodal-desc" style="font-size:13px;color:var(--muted);margin:6px 0 16px;"></div>
         
         <div id="hmodal-status-section" style="margin-bottom:12px;">
-          <label style="font-size:13px;color:#555;" id="hmodal-status-label">Authorization status</label>
-          <select id="hmodal-status" style="width:100%;padding:8px;margin-top:4px;border:1px solid #ddd;border-radius:4px;font-size:13px;"></select>
+          <label style="font-size:13px;color:var(--muted);" id="hmodal-status-label">Authorization status</label>
+          <select id="hmodal-status" style="width:100%;padding:8px;margin-top:4px;border:1px solid var(--line);border-radius:4px;font-size:13px;"></select>
         </div>
         
-        <div id="hmodal-no-config" style="display:none;margin-bottom:12px;font-size:13px;color:#999;font-style:italic;">
+        <div id="hmodal-no-config" style="display:none;margin-bottom:12px;font-size:13px;color:var(--dim);font-style:italic;">
           This handler has no configurable response fields. Only response behavior (Normal/Drop/Delay) can be modified.
         </div>
         
         <div id="hmodal-cert-section" style="margin-bottom:16px;">
-          <label style="font-size:13px;color:#555;">Certificate status (optional)</label>
-          <select id="hmodal-cert" style="width:100%;padding:8px;margin-top:4px;border:1px solid #ddd;border-radius:4px;font-size:13px;">
+          <label style="font-size:13px;color:var(--muted);">Certificate status (optional)</label>
+          <select id="hmodal-cert" style="width:100%;padding:8px;margin-top:4px;border:1px solid var(--line);border-radius:4px;font-size:13px;">
             <option value="None">None</option>
             <option value="Accepted">Accepted</option>
             <option value="SignatureError">SignatureError</option>
@@ -279,21 +269,21 @@
         </div>
         
         <div id="hmodal-interval-section" style="display:none;margin-bottom:16px;">
-          <label style="font-size:13px;color:#555;">Heartbeat Interval (seconds)</label>
-          <input id="hmodal-interval" type="number" value="86400" min="10" max="86400" style="width:100%;padding:8px;margin-top:4px;border:1px solid #ddd;border-radius:4px;font-size:13px;">
+          <label style="font-size:13px;color:var(--muted);">Heartbeat Interval (seconds)</label>
+          <input id="hmodal-interval" type="number" value="86400" min="10" max="86400" style="width:100%;padding:8px;margin-top:4px;border:1px solid var(--line);border-radius:4px;font-size:13px;">
         </div>
         
         <div style="margin-bottom:16px;">
-          <div style="font-size:13px;color:#555;margin-bottom:6px;">Response behavior</div>
-          <div style="font-size:12px;color:#999;margin-bottom:8px;" id="hmodal-behav-hint">Reply as usual</div>
+          <div style="font-size:13px;color:var(--muted);margin-bottom:6px;">Response behavior</div>
+          <div style="font-size:12px;color:var(--dim);margin-bottom:8px;" id="hmodal-behav-hint">Reply as usual</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button class="behav-btn" data-val="Normal">Normal</button>
             <button class="behav-btn" data-val="Drop">Drop</button>
             <button class="behav-btn" data-val="Delay">Delay</button>
           </div>
           <div id="hmodal-delay-row" style="display:none;margin-top:8px;">
-            <label style="font-size:13px;color:#555;">Delay (seconds)</label>
-            <input id="hmodal-delay" type="number" value="5" min="0" max="120" style="width:100%;padding:8px;margin-top:4px;border:1px solid #ddd;border-radius:4px;font-size:13px;">
+            <label style="font-size:13px;color:var(--muted);">Delay (seconds)</label>
+            <input id="hmodal-delay" type="number" value="5" min="0" max="120" style="width:100%;padding:8px;margin-top:4px;border:1px solid var(--line);border-radius:4px;font-size:13px;">
           </div>
         </div>
         
@@ -304,19 +294,7 @@
       </div>
     </div>
 
-    <!-- 实桩数据录入弹窗 -->
-<div id="input-modal" class="cmd-modal" style="display:none;">
-  <div class="cmd-modal-content" style="min-width:380px;">
-    <div class="cmd-modal-title" id="input-modal-title">实桩数据录入</div>
-    <div id="input-modal-body" style="max-height:50vh;overflow-y:auto;"></div>
-    <div class="cmd-modal-actions">
-      <button class="btn btn-sm" onclick="closeInputModal()">取消</button>
-      <button class="btn btn-sm btn-success" onclick="submitInputModal()">提交</button>
-    </div>
-  </div>
-</div>
-
-<div id="cmd-modal" class="cmd-modal" style="display:none;">
+    <div id="cmd-modal" class="cmd-modal" style="display:none;">
       <div class="cmd-modal-content">
         <div class="cmd-modal-title" id="cmd-modal-title"></div>
         <div id="cmd-modal-body" style="max-height:60vh;overflow-y:auto;"></div>
@@ -337,23 +315,130 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
-    // Testing 页隐藏右侧命令栏（页面较宽，避免拥挤）
-    const sidebar = document.querySelector('.cmd-sidebar');
-    if (sidebar) sidebar.style.display = btn.dataset.tab === 'testing' ? 'none' : '';
   });
 });
 
 // ========== 报文分页 ==========
 const CP_ID = "{{ cp.charge_box_id }}";
+
+// 顶栏版本与右栏命令都按该桩实际协商到的版本渲染（同一个端口可以接 1.6 和 2.0.1）
+let V201 = null;
+fetch(`/api/charge-points/${CP_ID}/protocol`).then(r => r.json()).then(p => {
+  const el = document.getElementById("conn-proto");
+  if (el && p.version) el.textContent = `OCPP ${p.version}`;
+  V201 = p;
+  if (String(p.version).startsWith("2.")) {
+    document.getElementById("cmd-groups-16").style.display = "none";
+    renderV201Commands(p);
+  } else {
+    document.getElementById("cmd-groups-201").style.display = "none";
+  }
+}).catch(() => {});
+
+// 2.0.1 命令图标：常用的逐个指定，其余按动作名前缀归类，保证每个按钮都有图标
+const V201_ICONS = {
+  BootNotification: "🚀", Heartbeat: "💓", StatusNotification: "📶", Authorize: "🔑",
+  TransactionEvent: "🧾", MeterValues: "📈", DataTransfer: "📤", NotifyEvent: "📣",
+  SecurityEventNotification: "🛡️", ClearedChargingLimit: "🔔", CostUpdated: "💰",
+  Reset: "🔄", ChangeAvailability: "🔌", UnlockConnector: "🔓", TriggerMessage: "📡",
+  RequestStartTransaction: "▶", RequestStopTransaction: "⏹",
+  GetVariables: "🔎", SetVariables: "✏️", GetBaseReport: "📋", GetReport: "📄",
+  GetLocalListVersion: "📇", SendLocalList: "📇",
+  SetChargingProfile: "⚡", ClearChargingProfile: "🧹", GetChargingProfiles: "📊",
+  GetCompositeSchedule: "📅", ReserveNow: "📌", CancelReservation: "✖",
+  UpdateFirmware: "📦", GetLog: "🗂️", ClearCache: "🗑️", GetTransactionStatus: "🧮",
+  SetDisplayMessage: "💬", GetDisplayMessages: "💬", ClearDisplayMessage: "🧽",
+  CustomerInformation: "👤",
+};
+
+function v201Icon(action) {
+  if (V201_ICONS[action]) return V201_ICONS[action];
+  // 证书类先判：Get/Set 的通用规则会把 GetInstalledCertificateIds 等都吞掉
+  if (/Certificate/.test(action)) return "🔐";
+  if (/^Get/.test(action)) return "🔎";
+  if (/^Set/.test(action)) return "✏️";
+  if (/^Clear/.test(action)) return "🧹";
+  if (/^(Notify|Report)/.test(action)) return "📣";
+  if (/^Request/.test(action)) return "🎮";
+  if (/^(Update|Publish|Unpublish|Install|Delete)/.test(action)) return "📦";
+  if (/^Send/.test(action)) return "📇";
+  if (/Status/.test(action)) return "📶";
+  return "🔹";
+}
+
+// 2.0.1：每个"平台→桩"的报文类型一个按钮，分组来自服务端的 action_groups
+function renderV201Commands(p) {
+  const box = document.getElementById("cmd-groups-201");
+  box.innerHTML = (p.groups || []).map(g =>
+    `<div class="cmd-group" data-group="v201-${escapeAttr(g.name)}">
+       <div class="cmd-group-title">${escapeAttr(g.name)}</div>` +
+    (g.actions || []).map(a =>
+      `<button class="cmd-btn" onclick="sendCmd('v201:${escapeAttr(a)}')">${v201Icon(a)} ${escapeAttr(a)}</button>`).join("") +
+    `</div>`).join("");
+}
 let PAGE_SIZE = 40;
 let allMessages = [];
 let currentOffset = 0;
 let paused = false;
 let autoScroll = true;
+let rawMode = false;       // false=处理后报文，true=原始报文
 
 const msgLog = document.getElementById("message-log");
 const pageInfo = document.getElementById("page-info");
 const pageNum = document.getElementById("page-num");
+
+function currentLogFilters() {
+  return {
+    connector:document.getElementById("filter-connector")?.value.trim() || "",
+    type: document.getElementById("filter-type")?.value || "",
+    tag: document.getElementById("filter-tag")?.value.trim() || "",};
+}
+
+function visibleMessages() {
+  const f = currentLogFilters();
+  return allMessages.filter(m => msgMatchesFilters(m, f));
+}
+
+function applyLogFilters() {
+  currentOffset = 0;
+  autoScroll = true;
+  renderPage();
+}
+
+function resetLogFilters() {
+  ["filter-connector", "filter-tag", "filter-type"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  applyLogFilters();
+}
+
+let _connectorOptionKey = "";
+function refreshConnectorOptions() {
+  const sel = document.getElementById("filter-connector");
+  if (!sel) return;
+  const ids = [...new Set(allMessages
+    .map(m => payloadConnectorId(m.payload))
+    .filter(v => v !== null && v !== undefined))]
+    .sort((a, b) => Number(a) - Number(b));
+  const key = ids.join(",");
+  if (key === _connectorOptionKey) return;
+  _connectorOptionKey = key;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">全部</option>' +
+    ids.map(id => `<option value="${escapeHtml(String(id))}">${escapeHtml(String(id))}</option>`).join("");
+  sel.value = ids.map(String).includes(cur) ? cur:"";
+}
+
+function toggleRawMode() {
+  rawMode = !rawMode;
+  const btn = document.getElementById("rawmode-btn");
+  if (btn) {
+    btn.textContent = rawMode ? "📄 处理后报文" : "🧾 原始报文";
+    btn.classList.toggle("active", rawMode);
+  }
+  renderPage();
+}
 
 fetchMessages(0, 1000);
 
@@ -363,7 +448,6 @@ msgEvt.addEventListener("ocpp_messages", (e) => {
   // 过滤：只显示当前充电桩的报文
   const filtered = msgs.filter(m => m.charge_box_id === CP_ID);
   filtered.forEach(m => allMessages.push(m));
-  if (typeof onTestMessage === "function") filtered.forEach(onTestMessage);
   if (filtered.length > 0) {
     if (!paused && autoScroll) { currentOffset = 0; renderPage(); }
     else if (!paused) { updatePager(); }
@@ -388,11 +472,12 @@ function fetchMessages(offset, limit) {
 }
 
 function renderPage() {
-  const keepScroll = msgLog.scrollTop;
-  const total = allMessages.length;
+  refreshConnectorOptions();
+  const visible = visibleMessages();
+  const total = visible.length;
   const start = Math.max(0, total - currentOffset - PAGE_SIZE);
   const end = total - currentOffset;
-  const page = allMessages.slice(start, end)
+  const page = visible.slice(start, end)
     .sort((a, b) => {
       if (a.timestamp !== b.timestamp) return b.timestamp.localeCompare(a.timestamp);
       return (a.msg_type || 0) - (b.msg_type || 0);
@@ -407,32 +492,23 @@ function renderPage() {
       const payloadStr = typeof m.payload === 'object'
         ? JSON.stringify(m.payload)
         : String(m.payload || '');
+      const body = (rawMode && m.raw)
+        ? escapeHtml(m.raw)
+        : `${escapeHtml(m.action)} <span class="log-payload">${escapeHtml(payloadStr)}</span>`;
       const div = document.createElement("div");
       div.className = `log-line ${colorClass}`;
-      div.innerHTML = `<span class="log-ts">${m.timestamp}</span> <span class="log-cp">[${m.charge_box_id}]</span> <strong>${dir}</strong> ${m.action} <span class="log-payload">${payloadStr}</span>`;
+      div.innerHTML = `<span class="log-ts">${escapeHtml(m.timestamp)}</span> <span class="log-cp">[${escapeHtml(m.charge_box_id)}]</span> <strong>${dir}</strong> ${body}`;
       msgLog.appendChild(div);
     });
   }
-  updatePager();
-  // 保持滚动位置（顶部=最新）：重建后不把视图扯走
-  msgLog.scrollTop = Math.min(keepScroll, Math.max(0, msgLog.scrollHeight - msgLog.clientHeight));
+  const f = currentLogFilters();
+  const fc = document.getElementById("filter-count");
+  if (fc) fc.textContent = (f.connector || f.type || f.tag) ? `已筛选 ${total} 条` : "";
+  updatePager(total);
 }
 
-// 顶部状态条：命令发送结果（自动收起，不进报文列表）
-let msgStatusTimer = null;
-function showMsgStatus(ok, text) {
-  const el = document.getElementById('msg-status');
-  if (!el) return;
-  el.className = 'msg-status' + (ok ? '' : ' err');
-  el.innerHTML = `<span class="dot">${ok ? '✓' : '!'}</span><span class="txt"></span><span class="close" onclick="this.parentElement.style.display='none'">×</span>`;
-  el.querySelector('.txt').textContent = text.length > 240 ? text.slice(0, 240) + '…' : text;
-  el.style.display = 'flex';
-  if (msgStatusTimer) clearTimeout(msgStatusTimer);
-  if (ok) msgStatusTimer = setTimeout(() => { el.style.display = 'none'; }, 3000);
-}
-
-function updatePager() {
-  const total = allMessages.length;
+function updatePager(total) {
+  if (total === undefined) total = visibleMessages().length;
   const ps = PAGE_SIZE;
   const p = total === 0 ? 1 : Math.floor(currentOffset / ps) + 1;
   const totalPages = Math.max(1, Math.ceil(total / ps));
@@ -447,7 +523,7 @@ function updatePager() {
 }
 
 function goPage(dir) {
-  const total = allMessages.length;
+  const total = visibleMessages().length;
   const ps = PAGE_SIZE;
   if (dir === 'first') { currentOffset = 0; autoScroll = true; }
   else if (dir === 'last') { currentOffset = Math.max(0, total - ps); autoScroll = false; }
@@ -485,36 +561,27 @@ function toggleLogTheme() {
   }
 }
 
-function exportLog() {
-  const lines = allMessages.map(m => {
-    const dir = m.direction === "IN" ? "◀" : "▶";
-    const payloadStr = typeof m.payload === 'object' ? JSON.stringify(m.payload) : String(m.payload || '');
-    return `${m.timestamp} [${m.charge_box_id}] ${dir} ${m.action} ${payloadStr}`;
-  });
-  const blob = new Blob([lines.join('\n')], {type: 'text/plain'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `ocpp_log_${CP_ID}_${new Date().toISOString().slice(0,10)}.txt`;
-  a.click();
+function exportFmt() {
+  return document.getElementById('export-fmt')?.value || 'txt';
 }
 
-async function exportRawLog() {
-  const resp = await fetch('/api/raw-messages');
-  const data = await resp.json();
-  const cpMsgs = data.messages.filter(m => m.charge_box_id === CP_ID);
-  const lines = cpMsgs.map(m =>
-    `${m.timestamp} [${m.charge_box_id}] ${m.direction === 'IN' ? '◀' : '▶'} ${m.raw}`
-  );
-  const blob = new Blob([lines.join('\n')], {type: 'text/plain'});
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `ocpp_raw_${CP_ID}_${new Date().toISOString().slice(0,10)}.txt`;
-  a.click();
+function exportStyle() {
+  return document.getElementById('export-style')?.value || 'raw';
+}
+
+function exportLog() {
+  location.href = `/api/export/messages?charge_box_id=${encodeURIComponent(CP_ID)}` +
+    `&kind=log&format=${exportFmt()}&style=${exportStyle()}`;
+}
+
+function exportRawLog() {
+  location.href = `/api/export/messages?charge_box_id=${encodeURIComponent(CP_ID)}` +
+    `&kind=raw&format=${exportFmt()}`;
 }
 
 async function clearLog() {
   if (!confirm('确认清除所有报文记录？')) return;
-  await fetch('/api/messages', {method: 'DELETE'});
+  await fetch('/api/messages', {method:'DELETE'});
   allMessages = [];
   currentOffset = 0;
   renderPage();
@@ -522,39 +589,39 @@ async function clearLog() {
 
 // ========== Handlers 配置 ==========
 const handlers = [
-  { name: "AuthorizeRequest", action: "authorize",
+  { name:"AuthorizeRequest", action: "authorize",
     desc: "Controls how the toolkit responds to incoming Authorize calls. Authorization status (idTagInfo) and optional certificate status (for Plug & Charge).",
-    status: "Accepted", certStatus: "None", behavior: "Normal", delay: 0, configurable: true },
-  { name: "BootNotificationRequest", action: "boot",
+    status: "Accepted", certStatus: "None", behavior: "Normal", delay: 0, configurable: true},
+  { name:"BootNotificationRequest", action: "boot",
     desc: "Responds to charge point boot notifications. Configure registration status and heartbeat interval.",
-    status: "Accepted", interval: 86400, certStatus: "None", behavior: "Normal", delay: 0, configurable: true, extra: "interval: 86400" },
-  { name: "DataTransferRequest", action: "data_transfer",
+    status: "Accepted", interval: 86400, certStatus: "None", behavior: "Normal", delay: 0, configurable: true, extra: "interval: 86400"},
+  { name:"DataTransferRequest", action: "data_transfer",
     desc: "Handles vendor-specific data transfer requests. Set to Reject to block unknown vendor data.",
-    status: "Accepted", certStatus: "None", behavior: "Normal", delay: 0, configurable: true },
-  { name: "DiagnosticsStatusNotificationRequest", action: "diagnostics",
+    status: "Accepted", certStatus: "None", behavior: "Normal", delay: 0, configurable: true},
+  { name:"DiagnosticsStatusNotificationRequest", action: "diagnostics",
     desc: "Acknowledges diagnostics upload status notifications from the charge point. Response has no configurable fields.",
-    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false },
-  { name: "FirmwareStatusNotificationRequest", action: "firmware",
+    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false},
+  { name:"FirmwareStatusNotificationRequest", action: "firmware",
     desc: "Acknowledges firmware update progress notifications from the charge point. Response has no configurable fields.",
-    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false },
-  { name: "HeartbeatRequest", action: "heartbeat",
+    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false},
+  { name:"HeartbeatRequest", action: "heartbeat",
     desc: "Auto-responds to heartbeat messages with current server time. Response has no configurable fields.",
-    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false },
-  { name: "LogStatusNotificationRequest", action: "log_status",
+    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false},
+  { name:"LogStatusNotificationRequest", action: "log_status",
     desc: "Acknowledges log upload status notifications from the charge point. Response has no configurable fields.",
-    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false },
-  { name: "MeterValuesRequest", action: "meter",
+    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false},
+  { name:"MeterValuesRequest", action: "meter",
     desc: "Accepts and stores meter value samples during transactions. Response has no configurable fields.",
-    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false },
-  { name: "StartTransactionRequest", action: "start_tx",
+    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false},
+  { name:"StartTransactionRequest", action: "start_tx",
     desc: "Accepts new transaction requests and assigns a transaction ID. Configure authorization status.",
-    status: "Accepted", certStatus: "None", behavior: "Normal", delay: 0, configurable: true },
-  { name: "StatusNotificationRequest", action: "status",
+    status: "Accepted", certStatus: "None", behavior: "Normal", delay: 0, configurable: true},
+  { name:"StatusNotificationRequest", action: "status",
     desc: "Records connector status changes (Available, Charging, Faulted, etc.). Response has no configurable fields.",
-    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false },
-  { name: "StopTransactionRequest", action: "stop_tx",
+    status: "ack", certStatus: "None", behavior: "Normal", delay: 0, configurable: false},
+  { name:"StopTransactionRequest", action: "stop_tx",
     desc: "Finalizes transactions with meter stop values and stop reason. Configure optional authorization status.",
-    status: "Accepted", certStatus: "None", behavior: "Normal", delay: 0, configurable: true },
+    status: "Accepted", certStatus: "None", behavior: "Normal", delay: 0, configurable: true},
 ];
 
 let currentFilter = 'all';
@@ -624,7 +691,7 @@ function openHandlerConfig(action) {
     }
 
     if (hasConfig) {
-      // Authorize / StartTransaction / StopTransaction: Authorization status
+      // Authorize / StartTransaction / StopTransaction:Authorization status
       statusLabel.textContent = 'Authorization status';
       const authStatuses = [
         'Accepted', 'Blocked', 'Expired', 'Invalid', 'ConcurrentTx'
@@ -633,14 +700,14 @@ function openHandlerConfig(action) {
         s => `<option value="${s}" ${editingHandler.status === s ? 'selected' : ''}>${s}</option>`
       ).join('');
     } else if (isBoot) {
-      // BootNotification: Registration status
+      // BootNotification:Registration status
       statusLabel.textContent = 'Registration status';
       const bootStatuses = ['Accepted', 'Pending', 'Rejected'];
       statusSelect.innerHTML = bootStatuses.map(
         s => `<option value="${s}" ${editingHandler.status === s ? 'selected' : ''}>${s}</option>`
       ).join('');
     } else if (isDataTransfer) {
-      // DataTransfer: DataTransfer status
+      // DataTransfer:DataTransfer status
       statusLabel.textContent = 'DataTransfer status';
       const dtStatuses = ['Accepted', 'Rejected', 'UnknownMessageId', 'UnknownVendorId'];
       statusSelect.innerHTML = dtStatuses.map(
@@ -688,7 +755,7 @@ function applyHandlerConfig() {
     editingHandler.certStatus = document.getElementById("hmodal-cert").value;
     if (editingHandler.action === 'boot') {
       editingHandler.interval = parseInt(document.getElementById("hmodal-interval").value) || 86400;
-      editingHandler.extra = `interval: ${editingHandler.interval}`;
+      editingHandler.extra = `interval:${editingHandler.interval}`;
     }
   }
   editingHandler.behavior = document.querySelector(".behav-btn.active")?.dataset.val || "Normal";
@@ -701,7 +768,7 @@ function applyHandlerConfig() {
   params.set('behavior', editingHandler.behavior);
   params.set('delay', editingHandler.delay);
   if (editingHandler.action === 'boot') params.set('interval', editingHandler.interval || 86400);
-  fetch(`/api/handler-config/${editingHandler.action}?${params}`, { method: 'POST' });
+  fetch(`/api/handler-config/${editingHandler.action}?${params}`, { method:'POST'});
   closeHandlerModal();
   renderHandlers();
 }
@@ -718,7 +785,7 @@ document.querySelectorAll('.behav-btn').forEach(btn => {
     document.getElementById("hmodal-delay-row").style.display =
       btn.dataset.val === 'Delay' ? 'block' : 'none';
     // 更新行为提示文字
-    const hints = { Normal: 'Reply as usual', Drop: 'Drop message silently', Delay: 'Delay before replying' };
+    const hints = { Normal:'Reply as usual', Drop: 'Drop message silently', Delay: 'Delay before replying'};
     document.getElementById("hmodal-behav-hint").textContent = hints[btn.dataset.val] || '';
   });
 });
@@ -744,7 +811,7 @@ fetch('/api/handler-config')
         h.delay = cfg.delay || h.delay;
         if (h.action === 'boot' && cfg.interval) {
           h.interval = cfg.interval;
-          h.extra = `interval: ${cfg.interval}`;
+          h.extra = `interval:${cfg.interval}`;
         }
       }
     }
@@ -754,9 +821,80 @@ fetch('/api/handler-config')
 // ========== 命令发送 ==========
 let pendingCmd = null;
 
-function sendCmd(cmd, extraParams = {}) {
+// 命令 → OCPP action（1.6 的按钮用；2.0.1 桩改用「2.0.1 报文」按钮）
+const OCPP_ACTIONS = {
+  'remote-start': 'RemoteStartTransaction',
+  'remote-stop': 'RemoteStopTransaction',
+  'reset': 'Reset',
+  'unlock': 'UnlockConnector',
+  'change-availability': 'ChangeAvailability',
+  'change-config': 'ChangeConfiguration',
+  'get-config': 'GetConfiguration',
+  'clear-cache': 'ClearCache',
+  'update-firmware': 'UpdateFirmware',
+  'get-diagnostics': 'GetDiagnostics',
+  'set-charging-profile': 'SetChargingProfile',
+  'clear-charging-profile': 'ClearChargingProfile',
+  'get-composite-schedule': 'GetCompositeSchedule',
+  'get-local-list': 'GetLocalListVersion',
+  'send-local-list': 'SendLocalList',
+  'trigger': 'TriggerMessage',
+  'cancel-reservation': 'CancelReservation',
+  'reserve-now': 'ReserveNow',
+  'data-transfer': 'DataTransfer',
+};
+
+// 五个放行开关的标记（自定义报文与 2.0.1 报文共用同一组 id）
+function customFlagsHtml() {
+  return `<label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-extra"> 允许自定义字段（放行协议外的额外字段）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-missing"> 允许缺字段（放行缺失的必填字段）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-type"> 允许改类型（保留填写的 JSON 类型，放行类型不符）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-invalid"> 允许内容不符（放行枚举、格式、长度、范围等取值不符）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-json"> 允许 JSON 语法错误（原样发送）
+      </label>
+      <div style="margin:2px 0 0 22px;font-size:11px;line-height:1.5;color:var(--warn);">
+        仅在报文无法被 JSON 解析时生效：内容将原样下发，跳过全部字段校验，且无法按 messageId 配对充电桩的应答。
+      </div>`;
+}
+
+// 2.0.1 报文：动作由按钮决定，payload 用服务端按 schema 生成的示例预填
+function renderV201Modal(action) {
+  const version = (V201 && V201.version) || "2.0.1";
+  const sample = (V201 && V201.samples && V201.samples[action]) || {};
+  const prefill = JSON.stringify(sample, null, 2);
+  document.getElementById("cmd-modal-body").innerHTML = `
+    <div style="font-size:12px;color:var(--dim);margin-bottom:6px;">OCPP ${escapeAttr(version)} · ${escapeAttr(action)}</div>
+    <label>payload (JSON):</label>
+    <textarea id="modal-custom-msg" style="width:100%;height:180px;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;font-family:monospace;font-size:12px;">${escapeAttr(prefill)}</textarea>
+    ${customFlagsHtml()}
+    <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+      <button type="button" class="btn btn-sm" onclick="validateModalCustom(OCPP_ACTIONS['v201:${escapeAttr(action)}'], '${escapeAttr(version)}')">校验格式</button>
+      <span id="modal-custom-result" style="font-size:12px;color:var(--dim);"></span>
+    </div>
+    <div id="modal-custom-errors" style="margin-top:6px;font-size:12px;"></div>`;
+  document.getElementById("cmd-modal").style.display = "flex";
+}
+
+async function sendCmd(cmd, extraParams = {}) {
   if (!CP_ID) return alert("No charge point selected");
   pendingCmd = { cmd, extraParams };
+
+  // 2.0.1 的按钮：cmd 形如 v201:GetVariables，动作名即按钮本身
+  if (cmd.startsWith('v201:')) {
+    const action = cmd.slice(5);
+    OCPP_ACTIONS[cmd] = action;
+    document.getElementById("cmd-modal-title").textContent = action;
+    return renderV201Modal(action);
+  }
   const titleMap = {
     'remote-start': 'Remote Start Transaction',
     'remote-stop': 'Remote Stop Transaction',
@@ -783,111 +921,248 @@ function sendCmd(cmd, extraParams = {}) {
 
   let bodyHtml = '';
   if (cmd === 'remote-start') {
-    bodyHtml = `<label>ID Tag:</label><input id="modal-idtag" value="TEST001" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Connector ID:</label><input id="modal-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+    bodyHtml = `<label>ID Tag:</label><input id="modal-idtag" value="TEST001" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Connector ID:</label><input id="modal-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'remote-stop') {
-    bodyHtml = `<label>Transaction ID:</label><input id="modal-txid" type="number" placeholder="Transaction ID" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+    bodyHtml = `<label>Transaction ID:</label><input id="modal-txid" type="number" placeholder="Transaction ID" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'reset') {
-    bodyHtml = `<label>Reset Type:</label><select id="modal-reset-type" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+    bodyHtml = `<label>Reset Type:</label><select id="modal-reset-type" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
                   <option value="Soft">Soft</option><option value="Hard">Hard</option></select>`;
   } else if (cmd === 'unlock') {
-    bodyHtml = `<label>Connector ID:</label><input id="modal-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+    bodyHtml = `<label>Connector ID:</label><input id="modal-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'change-availability') {
-    bodyHtml = `<label>Connector ID:</label><input id="modal-ca-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Type:</label><select id="modal-ca-type" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+    bodyHtml = `<label>Connector ID:</label><input id="modal-ca-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Type:</label><select id="modal-ca-type" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
                   <option value="Operative" selected>Operative</option>
                   <option value="Inoperative">Inoperative</option></select>`;
   } else if (cmd === 'change-config') {
-    bodyHtml = `<label>Key:</label><input id="modal-config-key" placeholder="e.g. HeartbeatInterval" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Value:</label><input id="modal-config-val" placeholder="e.g. 120" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+    bodyHtml = `<label>Key:</label><input id="modal-config-key" placeholder="e.g. HeartbeatInterval" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Value:</label><input id="modal-config-val" placeholder="e.g. 120" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'get-config') {
-    bodyHtml = `<label>Key Filter (optional, comma-separated, empty=all):</label><input id="modal-getconfig-key" placeholder="e.g. HeartbeatInterval,LightIntensity" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+    bodyHtml = `<label>Key Filter (optional, comma-separated, empty=all):</label><input id="modal-getconfig-key" placeholder="e.g. HeartbeatInterval,LightIntensity" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'update-firmware') {
     const now = new Date().toISOString().slice(0, 16);
-    bodyHtml = `<label>Location (URL):</label><input id="modal-fw-url" placeholder="https://example.com/firmware.bin" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Retrieve Date:</label><input id="modal-fw-date" type="datetime-local" value="${now}" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Retries:</label><input id="modal-fw-retries" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Retry Interval (s):</label><input id="modal-fw-retry-int" type="number" value="60" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+    bodyHtml = `<label>Location (URL):</label><input id="modal-fw-url" placeholder="https://example.com/firmware.bin" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Retrieve Date:</label><input id="modal-fw-date" type="datetime-local" value="${now}" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Retries:</label><input id="modal-fw-retries" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Retry Interval (s):</label><input id="modal-fw-retry-int" type="number" value="60" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'get-diagnostics') {
-    bodyHtml = `<label>Location (URL):</label><input id="modal-diag-url" placeholder="ftp://example.com/upload" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Retries:</label><input id="modal-diag-retries" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Retry Interval (s):</label><input id="modal-diag-retry-int" type="number" value="60" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Start Time (optional):</label><input id="modal-diag-start" type="datetime-local" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Stop Time (optional):</label><input id="modal-diag-stop" type="datetime-local" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+    bodyHtml = `<label>Location (URL):</label><input id="modal-diag-url" placeholder="ftp://example.com/upload" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Retries:</label><input id="modal-diag-retries" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Retry Interval (s):</label><input id="modal-diag-retry-int" type="number" value="60" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Start Time (optional):</label><input id="modal-diag-start" type="datetime-local" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Stop Time (optional):</label><input id="modal-diag-stop" type="datetime-local" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'set-charging-profile') {
-    bodyHtml = `<label>Connector ID:</label><input id="modal-cp-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Charging Profile ID:</label><input id="modal-cp-profileid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Transaction ID (optional):</label><input id="modal-cp-txid" type="number" placeholder="leave empty for all" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Stack Level:</label><input id="modal-cp-stack" type="number" value="0" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Purpose:</label><select id="modal-cp-purpose" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+    bodyHtml = `<label>Connector ID:</label><input id="modal-cp-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Charging Profile ID:</label><input id="modal-cp-profileid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Transaction ID (optional):</label><input id="modal-cp-txid" type="number" placeholder="leave empty for all" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Stack Level:</label><input id="modal-cp-stack" type="number" value="0" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Purpose:</label><select id="modal-cp-purpose" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
                   <option value="ChargePointMaxProfile">ChargePointMaxProfile</option>
                   <option value="TxDefaultProfile" selected>TxDefaultProfile</option>
                   <option value="TxProfile">TxProfile</option></select>
-                <label>Kind:</label><select id="modal-cp-kind" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+                <label>Kind:</label><select id="modal-cp-kind" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
                   <option value="Absolute" selected>Absolute</option>
                   <option value="Recurring">Recurring</option>
                   <option value="Relative">Relative</option></select>
-                <label>Rate Unit:</label><select id="modal-cp-unit" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+                <label>Rate Unit:</label><select id="modal-cp-unit" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
                   <option value="A" selected>A (Amps)</option>
                   <option value="W">W (Watts)</option></select>
-                <label>Limit:</label><input id="modal-cp-limit" type="number" step="0.1" value="16.0" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Start Period (s):</label><input id="modal-cp-start" type="number" value="0" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Start Schedule (optional):</label><input id="modal-cp-startschedule" type="datetime-local" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Duration (s, optional):</label><input id="modal-cp-duration" type="number" placeholder="leave empty for infinite" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Number of Phases (optional):</label><input id="modal-cp-phases" type="number" placeholder="1 or 3" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+                <label>Limit:</label><input id="modal-cp-limit" type="number" step="0.1" value="16.0" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Start Period (s):</label><input id="modal-cp-start" type="number" value="0" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Start Schedule (optional):</label><input id="modal-cp-startschedule" type="datetime-local" step="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Duration (s, optional):</label><input id="modal-cp-duration" type="number" placeholder="leave empty for infinite" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Number of Phases (optional):</label><input id="modal-cp-phases" type="number" placeholder="1 or 3" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'clear-charging-profile') {
-    bodyHtml = `<p style="color:#888;margin-bottom:8px;">All fields optional — empty means match all</p>
-                <label>ID:</label><input id="modal-ccp-id" type="number" placeholder="profile id" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Connector ID:</label><input id="modal-ccp-connid" type="number" placeholder="connector id" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Purpose:</label><select id="modal-ccp-purpose" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+    bodyHtml = `<p style="color:var(--dim);margin-bottom:8px;">All fields optional — empty means match all</p>
+                <label>ID:</label><input id="modal-ccp-id" type="number" placeholder="profile id" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Connector ID:</label><input id="modal-ccp-connid" type="number" placeholder="connector id" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Purpose:</label><select id="modal-ccp-purpose" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
                   <option value="">(any)</option>
                   <option value="ChargePointMaxProfile">ChargePointMaxProfile</option>
                   <option value="TxDefaultProfile">TxDefaultProfile</option>
                   <option value="TxProfile">TxProfile</option></select>
-                <label>Stack Level:</label><input id="modal-ccp-stack" type="number" placeholder="stack level" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+                <label>Stack Level:</label><input id="modal-ccp-stack" type="number" placeholder="stack level" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'get-composite-schedule') {
-    bodyHtml = `<label>Connector ID:</label><input id="modal-gcs-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Duration (s):</label><input id="modal-gcs-duration" type="number" value="3600" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Charging Rate Unit:</label><select id="modal-gcs-unit" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+    bodyHtml = `<label>Connector ID:</label><input id="modal-gcs-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Duration (s):</label><input id="modal-gcs-duration" type="number" value="3600" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Charging Rate Unit:</label><select id="modal-gcs-unit" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
                   <option value="A" selected>A</option><option value="W">W</option></select>`;
   } else if (cmd === 'send-local-list') {
-    bodyHtml = `<label>List Version:</label><input id="modal-sll-ver" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Update Type:</label><select id="modal-sll-type" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+    bodyHtml = `<label>List Version:</label><input id="modal-sll-ver" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Update Type:</label><select id="modal-sll-type" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
                   <option value="Differential">Differential</option><option value="Full">Full</option></select>`;
   } else if (cmd === 'trigger') {
-    bodyHtml = `<label>Requested Message:</label><select id="modal-trig-msg" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
+    bodyHtml = `<label>Requested Message:</label><select id="modal-trig-msg" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
                   <option value="BootNotification">BootNotification</option>
                   <option value="DiagnosticsStatusNotification">DiagnosticsStatusNotification</option>
                   <option value="FirmwareStatusNotification">FirmwareStatusNotification</option>
                   <option value="Heartbeat">Heartbeat</option>
                   <option value="MeterValues">MeterValues</option>
                   <option value="StatusNotification">StatusNotification</option></select>
-                <label>Connector ID (optional):</label><input id="modal-trig-conn" type="number" placeholder="leave empty" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+                <label>Connector ID (optional):</label><input id="modal-trig-conn" type="number" placeholder="leave empty" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'cancel-reservation') {
-    bodyHtml = `<label>Reservation ID:</label><input id="modal-cr-rid" type="number" placeholder="Reservation ID" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+    bodyHtml = `<label>Reservation ID:</label><input id="modal-cr-rid" type="number" placeholder="Reservation ID" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'reserve-now') {
     const future = new Date(Date.now() + 3600000).toISOString().slice(0, 16);
-    bodyHtml = `<label>Connector ID:</label><input id="modal-rn-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Expiry Date:</label><input id="modal-rn-expiry" type="datetime-local" value="${future}" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>ID Tag:</label><input id="modal-rn-idtag" value="TEST001" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Reservation ID (optional):</label><input id="modal-rn-rid" type="number" placeholder="auto-generated if empty" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Parent ID Tag (optional):</label><input id="modal-rn-pidtag" placeholder="group account" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">`;
+    bodyHtml = `<label>Connector ID:</label><input id="modal-rn-connid" type="number" value="1" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Expiry Date:</label><input id="modal-rn-expiry" type="datetime-local" value="${future}" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>ID Tag:</label><input id="modal-rn-idtag" value="TEST001" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Reservation ID (optional):</label><input id="modal-rn-rid" type="number" placeholder="auto-generated if empty" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Parent ID Tag (optional):</label><input id="modal-rn-pidtag" placeholder="group account" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">`;
   } else if (cmd === 'raw-send') {
-    bodyHtml = `<label>Raw OCPP Message (JSON):</label><textarea id="modal-raw-data" placeholder='[2,"msgId","BootNotification",{"chargePointVendor":"Test","chargePointModel":"Test"}]' style="width:100%;height:150px;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;font-family:monospace;font-size:13px;"></textarea>`;
+    bodyHtml = `<label>Raw OCPP Message (JSON):</label><textarea id="modal-raw-data" placeholder='[2,"msgId","BootNotification",{"chargePointVendor":"Test","chargePointModel":"Test"}]' style="width:100%;height:150px;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;font-family:monospace;font-size:13px;"></textarea>`;
   } else if (cmd === 'data-transfer') {
-    bodyHtml = `<label>Vendor ID:</label><input id="modal-dt-vendor" value="SINO" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Message ID (optional):</label><input id="modal-dt-msgid" placeholder="e.g. SendQRCode" style="width:100%;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;">
-                <label>Data (optional, JSON string):</label><textarea id="modal-dt-data" placeholder='{"url":"..."}' style="width:100%;height:100px;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;font-family:monospace;font-size:13px;"></textarea>`;
+    bodyHtml = `<label>Vendor ID:</label><input id="modal-dt-vendor" value="SINO" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Message ID (optional):</label><input id="modal-dt-msgid" placeholder="e.g. SendQRCode" style="width:100%;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;">
+                <label>Data (optional, JSON string):</label><textarea id="modal-dt-data" placeholder='{"url":"..."}' style="width:100%;height:100px;padding:8px;margin:4px 0;border:1px solid var(--line);border-radius:4px;font-family:monospace;font-size:13px;"></textarea>`;
   } else {
-    bodyHtml = `<p style="color:#888;">Send <strong>${cmd}</strong> to charge point?</p>`;
+    bodyHtml = `<p style="color:var(--dim);">Send <strong>${cmd}</strong> to charge point?</p>`;
+  }
+  if (cmd !== 'raw-send') {
+    const act = OCPP_ACTIONS[cmd] || '';
+    bodyHtml += `<details style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px;">
+      <summary style="cursor:pointer;font-size:13px;color:var(--muted);">自定义报文（可选，填写后忽略上方表单）</summary>
+      <textarea id="modal-custom-msg" placeholder='{"connectorId":1,"idTag":"TEST001"} 或 [2,"msgId","${act}",{...}]' style="width:100%;height:120px;padding:8px;margin-top:8px;border:1px solid var(--line);border-radius:4px;font-family:monospace;font-size:12px;"></textarea>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-extra"> 允许自定义字段（放行协议外的额外字段）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-missing"> 允许缺字段（放行缺失的必填字段）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-type"> 允许改类型（保留填写的 JSON 类型，放行类型不符）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-invalid"> 允许内容不符（放行枚举、格式、长度、范围等取值不符）
+      </label>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:var(--muted);cursor:pointer;">
+        <input type="checkbox" id="modal-custom-allow-json"> 允许 JSON 语法错误（原样发送）
+      </label>
+      <div style="margin:2px 0 0 22px;font-size:11px;line-height:1.5;color:var(--warn);">
+        仅在报文无法被 JSON 解析时生效：内容将原样下发，跳过全部字段校验，且无法按 messageId 配对充电桩的应答。
+        能正常解析的报文仍按上面几个开关处理。
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:6px;">
+        <button type="button" class="btn btn-sm" onclick="validateModalCustom('${act}')">校验格式</button>
+        <span id="modal-custom-result" style="font-size:12px;color:var(--dim);"></span>
+      </div>
+      <div id="modal-custom-errors" style="margin-top:6px;font-size:12px;"></div>
+    </details>`;
   }
   document.getElementById("cmd-modal-body").innerHTML = bodyHtml;
   document.getElementById("cmd-modal").style.display = "flex";
 }
 
+async function validateModalCustom(action, version) {
+  const text = document.getElementById("modal-custom-msg")?.value?.trim() || "";
+  const allowExtra = document.getElementById("modal-custom-allow-extra")?.checked || false;
+  const allowMissing = document.getElementById("modal-custom-allow-missing")?.checked || false;
+  const allowTypeChange = document.getElementById("modal-custom-allow-type")?.checked || false;
+  const allowInvalid = document.getElementById("modal-custom-allow-invalid")?.checked || false;
+  const allowJson = document.getElementById("modal-custom-allow-json")?.checked || false;
+  const resultEl = document.getElementById("modal-custom-result");
+  const errorsEl = document.getElementById("modal-custom-errors");
+  if (!text) {
+    resultEl.textContent = "请先填写自定义报文";
+    resultEl.style.color = "#e53935";
+    errorsEl.innerHTML = "";
+    return;
+  }
+  resultEl.textContent = "校验中...";
+  resultEl.style.color = "#888";
+  errorsEl.innerHTML = "";
+  let data = {};
+  try {
+    const resp = await fetch(`/api/message-config/${encodeURIComponent(action)}/validate`, {
+      method:'POST', headers:{'Content-Type': 'application/json'},
+      body:JSON.stringify({payload:text, version: version || undefined,
+                            allow_extra: allowExtra,
+                            allow_missing: allowMissing, allow_type_change: allowTypeChange,
+                            allow_invalid_value: allowInvalid}),
+    });
+    data = await resp.json();
+  } catch (e) {
+    resultEl.textContent = "校验请求失败：无法连接服务，请确认服务已启动";
+    resultEl.style.color = "#e53935";
+    return;
+  }
+  if (data.ok) {
+    resultEl.textContent = "✓ 格式正确";
+    resultEl.style.color = "#2e7d32";
+    const warns = (data.warnings || []).map(w =>
+      `<div style="color:var(--warn);">· ${escapeAttr(w.field)}：${escapeAttr(w.message)}</div>`).join("");
+    errorsEl.innerHTML = warns
+      + `<div style="color:var(--muted);margin-top:6px;">规范化后的 payload：</div>`
+      + `<pre style="margin:4px 0;padding:8px;background:var(--panel-2);border-radius:4px;white-space:pre-wrap;font-size:11px;">${escapeAttr(JSON.stringify(data.payload, null, 2))}</pre>`;
+  } else {
+    const errs = data.errors || [];
+    const jsonAllowed = allowJson && errs.some(e => e.rule === "json");
+    resultEl.textContent = jsonAllowed
+      ? "✗ JSON 语法错误（已允许，发送时原样下发）"
+      : `✗ ${errs.length} 处与格式不符`;
+    resultEl.style.color = jsonAllowed ? "#b26a00" : "#e53935";
+    errorsEl.innerHTML = errs.map(e => {
+      const val = e.value != null && e.value !== "" ? `（当前值：${escapeAttr(String(e.value))}）` : "";
+      const exp = e.expected ? `；${escapeAttr(e.expected)}` : "";
+      return `<div style="color:var(--danger);">· <b>${escapeAttr(e.field)}</b>：${escapeAttr(e.message)}${exp}${val}</div>`;
+    }).join("") + (jsonAllowed
+      ? `<div style="color:var(--warn);margin-top:6px;">将原样下发：不校验字段，也无法按 messageId 配对应答。</div>`
+      : "");
+  }
+}
+
 document.getElementById("cmd-modal-send").addEventListener("click", async () => {
   if (!pendingCmd) return;
   const { cmd } = pendingCmd;
+
+  // 自定义报文优先：服务端归一化 + 校验，不通过则返回每处不符的位置
+  const customText = document.getElementById("modal-custom-msg")?.value?.trim();
+  const allowExtra = document.getElementById("modal-custom-allow-extra")?.checked || false;
+  const allowMissing = document.getElementById("modal-custom-allow-missing")?.checked || false;
+  const allowTypeChange = document.getElementById("modal-custom-allow-type")?.checked || false;
+  const allowInvalid = document.getElementById("modal-custom-allow-invalid")?.checked || false;
+  const allowJson = document.getElementById("modal-custom-allow-json")?.checked || false;
+  if (customText && OCPP_ACTIONS[cmd]) {
+    if (allowJson) {
+      let malformed = false;
+      try { JSON.parse(customText); } catch { malformed = true; }
+      if (malformed && !confirm("允许 JSON 语法错误：将把内容原样发给充电桩，不做字段校验，也无法配对充电桩的应答。确定发送？")) return;
+    }
+    const ocppAction = OCPP_ACTIONS[cmd];
+    closeModal();
+    let resp, data = {};
+    try {
+      resp = await fetch(`/api/charge-points/${CP_ID}/send-custom?action=${encodeURIComponent(ocppAction)}`, {
+        method:'POST', headers:{'Content-Type': 'application/json'},
+        body:JSON.stringify({payload:customText, allow_extra: allowExtra,
+                              allow_missing: allowMissing, allow_type_change: allowTypeChange,
+                              allow_invalid_value: allowInvalid, allow_json_error: allowJson}),
+      });
+      data = await resp.json();
+    } catch (e) {
+      alert('发送失败：无法连接服务，请确认服务已启动');
+      return;
+    }
+    const ll = document.createElement("div");
+    ll.style.cssText = (resp.ok ? "color:#a5d6a7" : "color:var(--danger)") + ";padding:2px 0;";
+    if (resp.ok && data.status === "sent-raw") {
+      ll.textContent = `→ Raw sent ${ocppAction}: ${data.raw}`;
+      alert('已原样发送（JSON 语法错误，未校验字段，无法配对应答）\n' + data.raw);
+    } else if (resp.ok) {
+      ll.textContent = `→ Sent custom ${ocppAction}: ${JSON.stringify(data.payload)}`;
+      alert('已发送（格式已自动规范化）\n' + JSON.stringify(data.payload, null, 2));
+    } else {
+      const errs = (data.detail && data.detail.errors) || data.detail || data;
+      ll.textContent = `→ ${ocppAction} 自定义报文格式不符：${JSON.stringify(errs)}`;
+      alert('报文格式不符：\n' + (Array.isArray(errs)
+        ? errs.map(e => `${e.field}：${e.message}${e.expected ? '；' + e.expected:''}${e.value != null && e.value !== '' ? '（当前值：' + e.value + '）' : ''}`).join('\n')
+        : JSON.stringify(errs, null, 2)));
+    }
+    document.getElementById("message-log").appendChild(ll);
+    return;
+  }
+
   let url = `/api/charge-points/${CP_ID}/${cmd}`;
   const params = [];
 
@@ -896,12 +1171,15 @@ document.getElementById("cmd-modal-send").addEventListener("click", async () => 
     const idTag = document.getElementById("modal-idtag")?.value || 'TEST001';
     params.push(`id_tag=${encodeURIComponent(idTag)}`);
     closeModal();
-    fetch(url + '?' + params.join('&'), { method: 'POST' })
+    fetch(url + '?' + params.join('&'), { method:'POST'})
       .then(r => r.json())
       .then(data => {
-        showMsgStatus(true, 'RemoteStart 已发送：' + JSON.stringify(data));
-      })
-      .catch(e => showMsgStatus(false, 'RemoteStart 发送失败：' + e));
+        const ll = document.createElement("div");
+        ll.style.cssText = "color:#a5d6a7;padding:2px 0;";
+        ll.textContent = `→ Sent remote-start:${JSON.stringify(data)}`;
+        document.getElementById("message-log").appendChild(ll);
+            alert(JSON.stringify(data, null, 2));
+      });
     return;
   }
   if (cmd === 'remote-stop') {
@@ -1013,12 +1291,20 @@ document.getElementById("cmd-modal-send").addEventListener("click", async () => 
 
   closeModal();  // 立即关闭弹窗，不等待桩回复
 
-  const resp = await fetch(url + '?' + params.join('&'), { method: 'POST' });
+  const resp = await fetch(url + '?' + params.join('&'), { method:'POST'});
   const data = await resp.json();
   if (resp.ok) {
-    showMsgStatus(true, `已发送 ${cmd}：` + JSON.stringify(data));
+    const logLine = document.createElement("div");
+    logLine.style.cssText = "color:#a5d6a7;padding:2px 0;";
+    logLine.textContent = `→ Sent ${cmd}: ${JSON.stringify(data)}`;
+    document.getElementById("message-log").appendChild(logLine);
+    alert(JSON.stringify(data, null, 2));
   } else {
-    showMsgStatus(false, `${cmd} 发送失败：` + JSON.stringify(data));
+    const logLine = document.createElement("div");
+    logLine.style.cssText = "color:var(--danger);padding:2px 0;";
+    logLine.textContent = `→ ${cmd} FAILED:${JSON.stringify(data)}`;
+    document.getElementById("message-log").appendChild(logLine);
+    alert('Error:' + JSON.stringify(data, null, 2));
   }
 });
 
@@ -1038,7 +1324,7 @@ function filterCommands() {
 function saveKeepalive() {
   const val = document.getElementById("keepalive-interval").value;
   fetch(`/api/charge-points/${CP_ID}/change-config?key=HeartbeatInterval&value=${val}`, {method:'POST'})
-    .then(r => r.json()).then(d => alert('Saved: ' + JSON.stringify(d)));
+    .then(r => r.json()).then(d => alert('Saved:' + JSON.stringify(d)));
 }
 
 // ========== Messages 报文构成配置 ==========
@@ -1084,7 +1370,7 @@ function renderMsgCfgs() {
       const customCount = (msg.custom_fields || []).length;
       const desc = (msg.reply ? "reply · " : "") + `${msg.fields.length} fields`
         + (customCount ? ` +${customCount} custom` : "")
-        + (modFields.length ? ` · Modified: ${modFields.join(', ')}` : "");
+        + (modFields.length ? ` · Modified:${modFields.join(', ')}` : "");
       groupHtml += `<div class="msgcfg-item">
         <div class="msgcfg-head" onclick="toggleMsgCfg('${action}')">
           <div class="handler-info">
@@ -1124,7 +1410,7 @@ function isMsgModified(action, msg) {
   if (msg.skip_validation) return true;
   if ((msg.custom_fields || []).length) return true;
   return msg.fields.some(f => {
-    const d = f.default || {present: true, value: "", value_present: true};
+    const d = f.default || {present:true, value: "", value_present: true};
     return f.present !== d.present || f.value_present !== d.value_present || String(f.value) !== String(d.value);
   });
 }
@@ -1135,8 +1421,8 @@ async function toggleSkipValidation(action) {
   msg.skip_validation = !msg.skip_validation;
   try {
     await fetch(`/api/message-config/${action}`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({skip_validation: msg.skip_validation}),
+      method:'POST', headers:{'Content-Type': 'application/json'},
+      body:JSON.stringify({skip_validation:msg.skip_validation}),
     });
   } catch (e) {}
   renderMsgCfgs();
@@ -1166,7 +1452,7 @@ function addCustomField(action) {
   const msg = msgCfgData.messages[action];
   if (!msg) return;
   if (!msg.custom_fields) msg.custom_fields = [];
-  msg.custom_fields.push({name: "", value: ""});
+  msg.custom_fields.push({name:"", value: ""});
   msgCfgExpanded[action] = true;
   renderMsgCfgs();
 }
@@ -1208,7 +1494,7 @@ function renderFields(action, fields) {
 function fieldEditor(action, f) {
   const val = f.value ?? "";
   const disabled = f.present && f.value_present ? "" : "disabled";
-  const common = `onchange="saveFieldValue('${action}','${f.name}', this.value)" ${disabled} style="width:100%;padding:6px 8px;border:1px solid #ddd;border-radius:4px;font-size:13px;"`;
+  const common = `onchange="saveFieldValue('${action}','${f.name}', this.value)" ${disabled} style="width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:4px;font-size:13px;"`;
   if (f.type === "enum") {
     const autoOpt = f.runtime ? `<option value="" ${val === "" ? "selected" : ""}>(auto)</option>` : "";
     return `<select ${common}>` + autoOpt + f.options.map(o => `<option value="${o}" ${String(val) === o ? "selected" : ""}>${o}</option>`).join("") + '</select>';
@@ -1241,12 +1527,11 @@ async function saveMsgCfg(action) {
   if (!msg) return;
   const fields = {};
   for (const f of msg.fields) fields[f.name] = {
-    present: f.present, value: f.value, value_present: f.value_present,
-  };
+    present:f.present, value: f.value, value_present: f.value_present,};
   try {
     await fetch(`/api/message-config/${action}`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({fields, custom_fields: msg.custom_fields || []}),
+      method:'POST', headers:{'Content-Type': 'application/json'},
+      body:JSON.stringify({fields, custom_fields:msg.custom_fields || []}),
     });
   } catch (e) {}
 }
@@ -1268,18 +1553,17 @@ function saveFieldValue(action, name, value) {
 
 async function resetMsgCfgs() {
   if (!confirm('恢复所有报文构成为默认？')) return;
-  await fetch('/api/message-config/reset', {method: 'POST'});
+  await fetch('/api/message-config/reset', {method:'POST'});
   await loadMsgCfgs();
 }
 
 async function sendFromConfig(action) {
-  const resp = await fetch(`/api/charge-points/${CP_ID}/send-configured?action=${encodeURIComponent(action)}`, {method: 'POST'});
+  const resp = await fetch(`/api/charge-points/${CP_ID}/send-configured?action=${encodeURIComponent(action)}`, {method:'POST'});
   const data = await resp.json().catch(() => ({}));
-  if (resp.ok) {
-    showMsgStatus(true, `已发送 ${action}（按当前配置）：` + JSON.stringify(data));
-  } else {
-    showMsgStatus(false, `${action} 发送失败：` + JSON.stringify(data));
-  }
+  const ll = document.createElement("div");
+  ll.style.cssText = resp.ok ? "color:#a5d6a7;padding:2px 0;" : "color:var(--danger);padding:2px 0;";
+  ll.textContent = resp.ok ? `→ Sent ${action} (config): ${JSON.stringify(data)}` : `→ ${action} FAILED:${JSON.stringify(data)}`;
+  document.getElementById("message-log").appendChild(ll);
 }
 
 loadMsgCfgs();
@@ -1303,830 +1587,6 @@ cpStatusEvt.addEventListener("status_update", (e) => {
 window.addEventListener('beforeunload', () => {
   msgEvt.close();
   cpStatusEvt.close();
-});
-</script>
-
-<script>
-// ========== Testing 页：结构化测试用例执行 ==========
-// 弹窗节点被模板放在了右侧命令栏里（切到 Testing 时命令栏会隐藏），统一挪到 body 避免被连带隐藏
-['handler-modal', 'input-modal', 'cmd-modal'].forEach(id => {
-  const el = document.getElementById(id);
-  if (el) document.body.appendChild(el);
-});
-
-let testModules = [];
-let currentCase = null;
-let currentCaseId = null;
-let previousCaseId = null;
-let testLogEntries = [];
-let testLogSinceSeq = 0;   // 打开用例时的报文基线，之前的不显示
-let testPollTimer = null;
-const testRecords = {};    // caseId -> {actual, conclusion}（内存级）
-const stepResults = {};    // caseId -> {stepIndex: true/false/null}
-
-function escHtml(s) {
-  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
-async function loadTestCases() {
-  try {
-    const res = await fetch('/api/testcases');
-    testModules = await res.json();
-    renderTestTree();
-  } catch (e) {
-    document.getElementById('test-tree-list').innerHTML = '<p class="empty" style="padding:12px;">用例加载失败</p>';
-  }
-}
-
-function renderTestTree() {
-  const el = document.getElementById('test-tree-list');
-  let total = 0;
-  const html = testModules.map((mod, mi) => {
-    const modCount = mod.groups.reduce((s, g) => s + g.cases.length, 0);
-    total += modCount;
-    const inner = mod.groups.map((g) => {
-      const head = g.group ? `<div class="test-group-head">${escHtml(g.group)}</div>` : '';
-      return head + g.cases.map(c => `
-        <div class="test-case-row" id="tc-${c.id}" onclick="onCaseRowClick(event, '${c.id}')">
-          <input type="checkbox" class="test-case-check" id="chk-${c.id}" checked
-                 onclick="event.stopPropagation()" onchange="updateTestSelectedCount()">
-          <div class="test-case-main">
-            <div class="test-case-line1">
-              <span class="test-case-id">${c.id}</span>
-              <span class="test-case-title" title="${escHtml(c.title)}">${escHtml(c.title)}</span>
-              ${c.core ? '<span class="test-core">★</span>' : ''}
-              <span class="test-prio ${c.priority}">${c.priority}</span>
-              <span class="test-badge" id="badge-${c.id}"></span>
-            </div>
-            ${c.desc ? `<div class="test-case-desc" title="${escHtml(c.desc)}">${escHtml(c.desc)}</div>` : ''}
-          </div>
-        </div>`).join('');
-    }).join('');
-    return `
-      <div class="test-module">
-        <div class="test-module-head" onclick="toggleTestModule(${mi})">
-          <input type="checkbox" class="test-module-check" id="modchk-${mi}" checked
-                 onclick="event.stopPropagation()" onchange="toggleModuleSelect(${mi}, this.checked)">
-          <span class="test-module-caret" id="test-caret-${mi}">▸</span>
-          <span class="test-module-name">${escHtml(mod.module)}</span>
-          <span class="test-module-count">${modCount}</span>
-        </div>
-        <div class="test-case-list" id="test-mod-${mi}" style="display:none;">${inner}</div>
-      </div>`;
-  }).join('');
-  el.innerHTML = html;
-  document.getElementById('test-case-count').textContent = total + ' 条';
-  updateTestSelectedCount();
-  // 默认展开第一个模块
-  if (testModules.length) toggleTestModule(0, true);
-}
-
-function onCaseRowClick(ev, id) {
-  if (ev.target && ev.target.classList && ev.target.classList.contains('test-case-check')) return;
-  selectTestCase(id);
-}
-
-function toggleModuleSelect(mi, checked) {
-  document.querySelectorAll(`#test-mod-${mi} .test-case-check`).forEach(b => { b.checked = checked; });
-  updateTestSelectedCount();
-}
-
-function updateTestSelectedCount() {
-  const el = document.getElementById('test-selected-count');
-  const boxes = [...document.querySelectorAll('.test-case-check')];
-  const checked = boxes.filter(b => b.checked).length;
-  if (el) el.textContent = boxes.length ? `已选 ${checked}/${boxes.length}` : '';
-  // 同步模块级复选框（全选/部分/未选）
-  document.querySelectorAll('.test-module-check').forEach(mc => {
-    const mi = mc.id.replace('modchk-', '');
-    const kids = [...document.querySelectorAll(`#test-mod-${mi} .test-case-check`)];
-    const n = kids.filter(b => b.checked).length;
-    mc.checked = kids.length > 0 && n === kids.length;
-    mc.indeterminate = n > 0 && n < kids.length;
-  });
-}
-
-function toggleTestModule(mi, forceOpen) {
-  const list = document.getElementById('test-mod-' + mi);
-  const caret = document.getElementById('test-caret-' + mi);
-  if (!list) return;
-  const open = forceOpen === true ? true : list.style.display === 'none';
-  list.style.display = open ? '' : 'none';
-  caret.textContent = open ? '▾' : '▸';
-}
-
-async function selectTestCase(id, viewOnly) {
-  // 手动切换用例时自动跑上一条的清理，保持现场干净（批量自动跳转不做）
-  if (!viewOnly && previousCaseId && previousCaseId !== id) {
-    fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/cleanup`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({caseId: previousCaseId})
-    }).catch(() => {});
-  }
-  if (!viewOnly) previousCaseId = id;
-
-  document.querySelectorAll('.test-case-row.active').forEach(e => e.classList.remove('active'));
-  const row = document.getElementById('tc-' + id);
-  if (row) row.classList.add('active');
-  if (currentCaseId === id) return;   // 已展示则不重复渲染/重跑前置
-  currentCaseId = id;
-
-  try {
-    const res = await fetch('/api/testcases/' + encodeURIComponent(id));
-    if (!res.ok) throw new Error('用例不存在');
-    currentCase = await res.json();
-  } catch (e) {
-    document.getElementById('test-panel').innerHTML = `<div class="test-placeholder">加载失败：${escHtml(String(e))}</div>`;
-    return;
-  }
-  renderTestPanel();
-  if (!viewOnly) stepResults[id] = {};
-  hydrateCaseResult(id);   // 回显已执行结果（直到清除测试结果）
-  document.getElementById('test-log-uid').style.display = '';
-  document.getElementById('test-log-uid').textContent = id;
-  // 打开用例后清空历史报文：以当前最新序号为基线，只展示之后的新报文
-  testLogEntries = [];
-  document.getElementById('test-log').innerHTML = '<div class="test-log-empty">等待报文…</div>';
-  testLogSinceSeq = await fetchLatestSeq();
-  if (testPollTimer) clearInterval(testPollTimer);
-  testPollTimer = setInterval(refreshTestLog, 1500);
-}
-
-async function fetchLatestSeq() {
-  try {
-    const res = await fetch('/api/messages?offset=0&limit=50');
-    const d = await res.json();
-    return (d.messages || []).reduce((mx, x) => Math.max(mx, x.seq || 0), 0);
-  } catch (e) {
-    return 0;
-  }
-}
-
-function renderTestPanel() {
-  const c = currentCase;
-  const rec = testRecords[c.id] || (testRecords[c.id] = {actual: '', conclusion: ''});
-  const setupRows = (c.setup || []).map((s, i) => `
-    <div class="test-step-row" id="setup-step-${i}">
-      <span class="test-step-st pending" id="setup-st-${i}">•</span>
-      <span class="test-step-body">
-        <span class="test-step-title">${escHtml(s.title || s.action)}</span>
-        <span class="test-step-meta">${escHtml(s.action)}${s.expect ? ' → ' + escHtml(Object.entries(s.expect).map(([k,v]) => k + '=' + v).join(', ')) : ''}</span>
-      </span>
-    </div>`).join('') || '<div class="test-step-none">无前置步骤</div>';
-
-  const stepRows = (c.steps || []).map((s, i) => {
-    const isPrompt = s.action === 'Prompt';
-    const btn = isPrompt
-      ? `<button class="btn btn-sm test-run-btn" onclick="promptStepInput(${i})">✎ 录入</button>`
-      : `<button class="btn btn-sm test-run-btn" onclick="runTestStep(${i})">▶ 执行</button>`;
-    const meta = isPrompt
-      ? 'Prompt → 实桩数据录入'
-      : s.action === 'Wait' && s.seconds ? `等待 ${s.seconds}s`
-      : `${escHtml(s.action)}${s.expectCallError ? ' → 预期 CALLERROR' : s.expectAny ? ' → 收到应答即通过' + (s.allowTimeout ? '（无应答等 30s 判定）' : '') : s.expect ? ' → ' + escHtml(Object.entries(s.expect).map(([k, v]) => k + '=' + v).join(', ')) : ' → 记录应答'}${s.allowTimeout && !s.expectAny ? '（无应答等 30s 判定）' : ''}`;
-    return `
-    <div class="test-step-row">
-      ${btn}
-      <span class="test-step-body">
-        <span class="test-step-title">${escHtml(s.title || s.action)}</span>
-        <span class="test-step-meta">${meta}</span>
-        <span class="test-step-result" id="step-result-${i}"></span>
-      </span>
-    </div>`;
-  }).join('') || '<div class="test-step-none">无步骤</div>';
-
-  document.getElementById('test-panel').innerHTML = `
-    <div class="test-case-head">
-      <span class="test-case-id">${escHtml(c.id)}</span>
-      <strong>${escHtml(c.title || '')}</strong>
-      ${c.core ? '<span class="test-core">★</span>' : ''}
-      <span class="test-prio ${c.priority}">${escHtml(c.priority || '')}</span>
-      <span style="flex:1;"></span>
-      <button class="btn btn-sm btn-primary" id="btn-run-case" onclick="runWholeCase()" title="执行前置 + 全部步骤 + 清理">▶ 执行</button>
-      <button class="btn btn-sm" onclick="runTestCleanup()" title="执行清理步骤，恢复现场">🧹 恢复现场</button>
-    </div>
-    ${c.precondition ? `<div class="test-pre">前置条件：${escHtml(c.precondition)}</div>` : ''}
-    ${c.desc ? `<div class="test-case-desc-panel">${escHtml(c.desc)}</div>` : ''}
-    <div class="test-section">
-      <div class="test-section-title">前置步骤（点「▶ 执行」时运行）</div>
-      ${setupRows}
-    </div>
-    <div class="test-section">
-      <div class="test-section-title">测试步骤</div>
-      ${stepRows}
-    </div>
-    ${c.expectNote ? `<div class="test-note">预期：${escHtml(c.expectNote)}</div>` : ''}
-    ${c.basis ? `<div class="test-basis">依据：${escHtml(c.basis)}</div>` : ''}
-    <div class="test-record">
-      <textarea id="test-actual" placeholder="实测结果…" oninput="saveTestRecord()">${escHtml(rec.actual)}</textarea>
-      <div class="test-record-row">
-        <span>结论：</span>
-        <select id="test-conclusion" onchange="this.dataset.manual='1'; saveTestRecord()">
-          <option value="">未判定</option>
-          <option value="pass">通过</option>
-          <option value="fail">不通过</option>
-          <option value="skip">阻塞/不适用</option>
-        </select>
-        <span id="auto-judge" class="test-judge pending">自动判定：待定</span>
-      </div>
-    </div>`;
-  document.getElementById('test-conclusion').value = rec.conclusion || '';
-  refreshAutoJudge();
-}
-
-function saveTestRecord() {
-  if (!currentCase) return;
-  const rec = testRecords[currentCase.id] || (testRecords[currentCase.id] = {actual: '', conclusion: ''});
-  rec.actual = document.getElementById('test-actual').value;
-  rec.conclusion = document.getElementById('test-conclusion').value;
-}
-
-async function runTestSetup() {
-  if (!currentCase) return;
-  const c = currentCase;
-  (c.setup || []).forEach((_, i) => setSetupState(i, 'running', ''));
-  if (!(c.setup || []).length) return;
-  try {
-    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/setup`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({caseId: c.id})
-    });
-    const data = await res.json();
-    if (data.error) {
-      (c.setup || []).forEach((_, i) => setSetupState(i, 'fail', data.error));
-      return;
-    }
-    const results = data.results || [];
-    (c.setup || []).forEach((_, i) => {
-      const r = results.find(x => x.index === i);
-      if (r) setSetupState(i, r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'record', r.detail || r.error || '');
-      else setSetupState(i, 'pending', ''); // 前置被中止
-    });
-    if (!data.ok) {
-      const panel = document.getElementById('test-panel');
-      const warn = document.createElement('div');
-      warn.className = 'test-warn';
-      warn.textContent = '⚠ 前置失败，正式步骤请按需谨慎执行';
-      panel.insertBefore(warn, panel.querySelector('.test-section'));
-    }
-  } catch (e) {
-    (c.setup || []).forEach((_, i) => setSetupState(i, 'fail', '请求失败'));
-  }
-}
-
-function setSetupState(i, state, detail) {
-  const st = document.getElementById('setup-st-' + i);
-  if (!st) return;
-  st.className = 'test-step-st ' + state;
-  st.textContent = {ok: '✓', fail: '✗', running: '…', pending: '•', record: '•'}[state] || '•';
-  st.title = detail || '';
-  if (detail) {
-    let d = st.parentElement.querySelector('.test-step-detail');
-    if (!d) { d = document.createElement('span'); d.className = 'test-step-detail'; st.parentElement.appendChild(d); }
-    d.textContent = detail;
-  }
-}
-
-async function runTestStep(i) {
-  if (!currentCase) return;
-  const el = document.getElementById('step-result-' + i);
-  if (el) { el.className = 'test-step-result running'; el.textContent = '执行中…'; }
-  try {
-    const r = await runStepAsync(currentCase.id, i);
-    if (r.needsInput) {
-      openInputModal({
-        caseId: r.needsInput.caseId, stepIndex: r.needsInput.stepIndex,
-        title: r.needsInput.title, message: r.needsInput.message, fields: r.needsInput.fields,
-        renderManual: (result) => renderStepOutcome(i, result),
-        onDone: () => {}
-      });
-      return;
-    }
-    renderStepOutcome(i, r);
-  } catch (e) {
-    if (el) { el.className = 'test-step-result fail'; el.textContent = '✗ 请求失败'; }
-    recordStepResult(i, false);
-  }
-}
-
-async function postJSON(path, body) {
-  const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}${path}`, {
-    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
-  });
-  return res.json();
-}
-
-// 异步执行单个步骤（后台任务 + 轮询，避免 60s 级长请求被浏览器中断）
-async function runStepAsync(caseId, index) {
-  const d = await postJSON('/test/step', {caseId, index, async: true});
-  if (!d.ok) return d;
-  const jobId = d.jobId;
-  for (let i = 0; i < 300; i++) {
-    await new Promise(r => setTimeout(r, 1000));
-    let j;
-    try {
-      j = await (await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/job/${jobId}`)).json();
-    } catch (e) { continue; }
-    if (j.error) return {error: j.error};
-    if (!j.running) return j.result || {error: '无结果'};
-  }
-  return {error: '步骤执行超时'};
-}
-
-function renderStepOutcome(i, r) {
-  const el = document.getElementById('step-result-' + i);
-  if (!el) return;
-  if (r.error) {
-    el.className = 'test-step-result fail';
-    el.textContent = '✗ ' + r.error;
-    recordStepResult(i, false);
-    return;
-  }
-  const mark = r.ok === true ? '✓ ' : r.ok === false ? '✗ ' : '• ';
-  const speed = r.elapsedMs != null ? ` (${r.elapsedMs}ms)` : '';
-  let html = escHtml(mark + (r.detail || '') + speed);
-  (r.assertions || []).forEach(a => {
-    const cls = a.ok === true ? 'ok' : a.ok === false ? 'fail' : 'na';
-    const am = a.ok === true ? '✓ ' : a.ok === false ? '✗ ' : '• ';
-    html += `<div class="test-assert ${cls}">${escHtml(am + a.detail)}</div>`;
-  });
-  el.className = 'test-step-result ' + (r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'na');
-  el.innerHTML = html;
-  recordStepResult(i, r.ok);
-}
-
-// 执行整条用例：走单用例批跑（服务端执行 + 轮询驱动面板），结果持久到清除为止
-let caseRunning = false;
-async function runWholeCase() {
-  if (!currentCase) return;
-  if (caseRunning) return;
-  const id = currentCase.id;
-  caseRunning = true;
-  try {
-    stepResults[id] = {};
-    (currentCase.steps || []).forEach((_, i) => {
-      const el = document.getElementById('step-result-' + i);
-      if (el) { el.className = 'test-step-result'; el.textContent = ''; }
-    });
-    (currentCase.setup || []).forEach((_, i) => setSetupState(i, 'pending', ''));
-    const old = document.querySelector('#test-panel .test-warn');
-    if (old) old.remove();
-
-    const d = await postJSON('/test/batch-start', {caseIds: [id]});
-    if (!d.ok) { showCaseWarn(d.error || '启动失败'); return; }
-    pollBatch();
-  } catch (e) {
-    showCaseWarn('⚠ 启动失败: ' + e);
-  } finally {
-    caseRunning = false;
-  }
-}
-
-async function hydrateCaseResult(caseId) {
-  try {
-    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/result/${caseId}`);
-    if (!res.ok) return;
-    const d = await res.json();
-    (d.setup || []).forEach(r => {
-      setSetupState(r.index, r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'record', r.error || r.detail || '');
-    });
-    (d.steps || []).forEach(r => renderStepOutcome(r.index, r));
-  } catch (e) { /* 静默 */ }
-}
-
-function showCaseWarn(text) {
-  const panel = document.getElementById('test-panel');
-  if (!panel) return;
-  const old = panel.querySelector('.test-warn');
-  if (old) old.remove();
-  const warn = document.createElement('div');
-  warn.className = 'test-warn';
-  warn.textContent = text;
-  panel.insertBefore(warn, panel.querySelector('.test-section'));
-}
-
-function recordStepResult(i, ok) {
-  if (!currentCase) return;
-  const m = stepResults[currentCase.id] || (stepResults[currentCase.id] = {});
-  m[i] = ok;
-  refreshAutoJudge();
-}
-
-function refreshAutoJudge() {
-  if (!currentCase) return;
-  const c = currentCase;
-  const res = stepResults[c.id] || {};
-  const total = (c.steps || []).length;
-  const vals = Object.values(res);
-  const done = Object.keys(res).length;
-  const anyFail = vals.some(v => v === false);
-  const anyPass = vals.some(v => v === true);
-
-  let state = 'pending', label = '自动判定：待定';
-  if (anyFail) {
-    state = 'fail';
-    label = '自动判定：不通过';
-  } else if (done >= total && total > 0 && anyPass) {
-    state = 'pass';
-    label = '自动判定：通过';
-  } else if (done > 0) {
-    label = `自动判定：待定（已执行 ${done}/${total} 步）`;
-  }
-
-  const pill = document.getElementById('auto-judge');
-  if (pill) { pill.className = 'test-judge ' + state; pill.textContent = label; }
-
-  // 用户未手动改过结论时，按自动判定预填
-  const sel = document.getElementById('test-conclusion');
-  if (sel && !sel.dataset.manual) {
-    if (state === 'pass') sel.value = 'pass';
-    else if (state === 'fail') sel.value = 'fail';
-    const rec = testRecords[c.id] || (testRecords[c.id] = {actual: '', conclusion: ''});
-    rec.conclusion = sel.value;
-  }
-}
-
-async function runTestCleanup() {
-  if (!currentCase) return;
-  const caseId = currentCase.id;
-  const label = '🧹 清理中…';
-  try {
-    await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/cleanup`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({caseId})
-    });
-  } catch (e) { /* 静默 */ }
-}
-
-// ---- 报文区（历史接口轮询为主，SSE 作补充）----
-async function refreshTestLog() {
-  if (!currentCase) return;
-  const caseId = currentCase.id;
-  try {
-    const res = await fetch('/api/messages?offset=0&limit=500');
-    const data = await res.json();
-    const rows = (data.messages || []).filter(m => isCaseRelevant(m, caseId));
-    rows.forEach(m => appendTestLog(m));
-    renderTestLog();
-  } catch (e) { /* 静默 */ }
-}
-
-// 用例相关报文：本次测试的 CALL/CALLRESULT，加上桩主动上报的 CALL（如 StatusNotification）
-function isCaseRelevant(m, caseId) {
-  if (m.charge_box_id !== CP_ID) return false;
-  if (m.uid === caseId) return true;
-  return m.direction === 'IN' && !/\(CALL(RESULT|ERROR)\)/.test(m.action || '');
-}
-
-function onTestMessage(m) {
-  if (!currentCase || !isCaseRelevant(m, currentCase.id)) return;
-  appendTestLog(m);
-  renderTestLog();
-}
-
-function appendTestLog(m) {
-  if ((m.seq || 0) <= testLogSinceSeq) return;   // 打开用例前的旧报文不展示
-  if (testLogEntries.some(x => x.seq === m.seq)) return;
-  testLogEntries.push(m);
-  testLogEntries.sort((a, b) => a.seq - b.seq);
-  if (testLogEntries.length > 200) testLogEntries = testLogEntries.slice(-200);
-}
-
-function renderTestLog() {
-  const el = document.getElementById('test-log');
-  if (!el) return;
-  if (!testLogEntries.length) {
-    el.innerHTML = '<div class="test-log-empty">等待报文…</div>';
-    return;
-  }
-  el.innerHTML = testLogEntries.map(m => {
-    const dir = m.direction === 'IN' ? '◀' : '▶';
-    const colorClass = m.direction === 'IN' ? 'test-log-in' : 'test-log-out';
-    const payload = typeof m.payload === 'object' ? JSON.stringify(m.payload) : String(m.payload || '');
-    return `<div class="test-log-line ${colorClass}"><span class="log-ts">${m.timestamp}</span> <strong>${dir}</strong> ${escHtml(m.action)} <span class="test-log-payload">${escHtml(payload)}</span></div>`;
-  }).join('');
-  el.scrollTop = el.scrollHeight;
-}
-
-function clearTestLog() {
-  testLogEntries = [];
-  document.getElementById('test-log').innerHTML = '<div class="test-log-empty">已清空</div>';
-}
-
-// 进入 Testing 标签时加载用例列表（懒加载一次）
-let testCasesLoaded = false;
-document.querySelectorAll('.tab-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    if (btn.dataset.tab === 'testing' && !testCasesLoaded) {
-      testCasesLoaded = true;
-      loadTestCases();
-      pollBatch();   // 拉取一次批量状态（若在跑则不间断轮询）
-    }
-  });
-});
-
-// ========== 批量执行 ==========
-let batchTimer = null;
-let lastBatchCurrent = null;
-let lastPromptKey = null;
-let lastConfirmKey = null;
-
-async function startBatch() {
-  const ids = [...document.querySelectorAll('.test-case-check:checked')].map(b => b.id.replace('chk-', ''));
-  if (!ids.length) { alert('请先勾选要执行的用例'); return; }
-  try {
-    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/batch-start`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({caseIds: ids})
-    });
-    const d = await res.json();
-    if (!d.ok) { alert(d.error || '启动失败'); return; }
-    pollBatch();
-  } catch (e) {
-    alert('启动失败: ' + e);
-  }
-}
-
-async function pauseBatch() {
-  try {
-    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/batch-pause`, {method: 'POST'});
-    const d = await res.json();
-    if (!d.ok) alert(d.error || '暂停失败');
-    else pollBatch();
-  } catch (e) { alert('暂停失败: ' + e); }
-}
-
-function exportResults() {
-  window.open(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/export`, '_blank');
-}
-
-async function clearResults() {
-  try {
-    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/batch-clear`, {method: 'POST'});
-    const d = await res.json();
-    if (!d.ok) { alert(d.error || '清除失败'); return; }
-    document.querySelectorAll('.test-badge').forEach(b => { b.textContent = ''; b.className = 'test-badge'; });
-    const st = document.getElementById('test-batch-status');
-    if (st) st.textContent = '';
-    Object.keys(stepResults).forEach(k => delete stepResults[k]);
-    if (currentCase) {
-      document.querySelectorAll('#test-panel .test-step-result').forEach(el => {
-        el.className = 'test-step-result';
-        el.textContent = '';
-      });
-      document.querySelectorAll('#test-panel .test-step-st').forEach(el => {
-        el.className = 'test-step-st pending';
-        el.textContent = '•';
-        el.title = '';
-      });
-      const w = document.querySelector('#test-panel .test-warn');
-      if (w) w.remove();
-      refreshAutoJudge();
-    }
-  } catch (e) { alert('清除失败: ' + e); }
-}
-
-function pollBatch() {
-  if (batchTimer) { clearTimeout(batchTimer); batchTimer = null; }
-  const tick = async () => {
-    batchTimer = null;
-    let running = false;
-    try {
-      const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/batch-status`);
-      const d = await res.json();
-      renderBatchStatus(d);
-      running = !!d.running;
-    } catch (e) {
-      running = false;
-    }
-    if (running) batchTimer = setTimeout(tick, 1500);
-  };
-  tick();
-}
-
-function renderBatchStatus(d) {
-  const st = document.getElementById('test-batch-status');
-  if (st) {
-    if (d.running && d.awaitConfirm) st.textContent = `等待确认（${d.awaitConfirm.caseId}）`;
-    else if (d.running) st.textContent = `运行中 ${d.done}/${d.total}（${d.current}）`;
-    else if (d.aborted) {
-      const reason = d.abortReason && d.abortReason !== '用户手动终止' ? `已中止：${d.abortReason}` : '已终止';
-      st.textContent = `${reason}（完成 ${d.done}/${d.total}）`;
-    }
-    else if (d.total) st.textContent = `已完成 ${d.done}/${d.total}`;
-    else st.textContent = '';
-  }
-
-  // 运行到需确认的用例：先切到该用例面板，再用内联提示面板确认
-  const ac = d.awaitConfirm;
-  if (ac) {
-    const key = ac.caseId + '#confirm';
-    if (key !== lastConfirmKey) {
-      lastConfirmKey = key;
-      activateTestingTab();
-      (async () => {
-        await selectTestCase(ac.caseId, true);
-        showConfirmPanel(ac);
-      })();
-    }
-  } else {
-    lastConfirmKey = null;
-  }
-
-  // 自动跳转到正在执行的用例（只看不跑前置）
-  if (d.running && d.current && d.current !== lastBatchCurrent) {
-    lastBatchCurrent = d.current;
-    expandModuleForCase(d.current);
-    selectTestCase(d.current, true);
-  }
-  if (!d.running) lastBatchCurrent = null;
-
-  // 同步当前用例的面板进度（前置 ✓/✗、步骤结果、“执行中”标记）
-  if (d.live && currentCase && d.live.caseId === currentCase.id) {
-    const setupDone = new Set((d.live.setup || []).map(r => r.index));
-    if (d.live.currentSetup != null && !setupDone.has(d.live.currentSetup)) {
-      setSetupState(d.live.currentSetup, 'running', '');
-    }
-    const stepDone = new Set((d.live.steps || []).map(r => r.index));
-    if (d.live.currentStep != null && !stepDone.has(d.live.currentStep)) {
-      const el = document.getElementById('step-result-' + d.live.currentStep);
-      if (el) { el.className = 'test-step-result running'; el.textContent = '执行中…'; }
-    }
-    (d.live.setup || []).forEach(r => {
-      setSetupState(r.index, r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'record',
-                    r.error || r.detail || '');
-    });
-    const m = stepResults[currentCase.id] || (stepResults[currentCase.id] = {});
-    (d.live.steps || []).forEach(r => {
-      m[r.index] = r.ok;
-      const el = document.getElementById('step-result-' + r.index);
-      if (!el) return;
-      const mark = r.ok === true ? '✓ ' : r.ok === false ? '✗ ' : '• ';
-      let txt = mark + (r.error || r.detail || '');
-      if (r.elapsedMs != null) txt += ` (${r.elapsedMs}ms)`;
-      if (r.assertions && r.assertions.length) {
-        txt += '；' + r.assertions.map(a => (a.ok === true ? '✓' : a.ok === false ? '✗' : '•') + ' ' + a.detail).join('；');
-      }
-      el.className = 'test-step-result ' + (r.ok === true ? 'ok' : r.ok === false ? 'fail' : 'na');
-      el.textContent = txt;
-    });
-    refreshAutoJudge();
-  }
-
-  // 实桩录入弹窗（批量模式遇到 Prompt 步骤）：先切回 Testing 页再弹，避免盖在 Logs 上
-  const ai = d.awaitInput;
-  if (ai) {
-    const key = ai.caseId + '#' + ai.stepIndex;
-    if (key !== lastPromptKey) {
-      lastPromptKey = key;
-      activateTestingTab();
-      openInputModal({
-        caseId: ai.caseId, stepIndex: ai.stepIndex,
-        title: ai.title, message: ai.message, fields: ai.fields
-      });
-    }
-  } else {
-    lastPromptKey = null;
-  }
-
-  const map = {pass: '✓', fail: '✗', manual: '?', blocked: '✘', error: '!', skipped: '–'};
-  Object.entries(d.results || {}).forEach(([cid, r]) => {
-    const b = document.getElementById('badge-' + cid);
-    if (b) {
-      b.textContent = map[r.status] || '';
-      b.className = 'test-badge ' + r.status;
-      b.title = '结论: ' + r.status + (r.failed ? `（${r.failed} 步未通过）` : '');
-    }
-  });
-}
-
-function expandModuleForCase(caseId) {
-  const row = document.getElementById('tc-' + caseId);
-  if (!row) return;
-  const list = row.closest('.test-case-list');
-  if (list && list.style.display === 'none') {
-    const mi = Number(list.id.replace('test-mod-', ''));
-    toggleTestModule(mi, true);
-  }
-}
-
-function activateTestingTab() {
-  const btn = document.querySelector('.tab-btn[data-tab="testing"]');
-  if (btn && !btn.classList.contains('active')) btn.click();
-}
-
-// ========== 实桩数据录入（内嵌面板，位于 Testing 页顶部） ==========
-let inputModalCtx = null;
-let confirmCtx = null;
-
-// 前置条件确认：用内联面板（可先切到对应用例界面再展示）
-function showConfirmPanel(info) {
-  confirmCtx = info;
-  const el = document.getElementById('test-prompt');
-  if (!el) return;
-  el.innerHTML = `
-    <div class="test-confirm">
-      <div class="test-confirm-title">⚠ 请确认实桩前置条件 · ${escHtml(info.caseId)}</div>
-      <div class="test-confirm-msg">${escHtml(info.precondition || '请确认桩已满足该用例的前置条件')}</div>
-      <div class="test-confirm-hint">确认桩已处于上述状态后再继续；否则该用例可能被桩拒绝。</div>
-      <div class="test-prompt-actions test-confirm-actions">
-        <button class="btn btn-sm" onclick="answerConfirm(false)">跳过该用例</button>
-        <button class="btn btn-sm btn-success" onclick="answerConfirm(true)">已满足，继续执行</button>
-      </div>
-    </div>`;
-  el.style.display = '';
-}
-
-function answerConfirm(ok) {
-  const ctx = confirmCtx;
-  confirmCtx = null;
-  const el = document.getElementById('test-prompt');
-  if (el) { el.style.display = 'none'; el.innerHTML = ''; }
-  if (ctx) postJSON('/test/batch-confirm', {caseId: ctx.caseId, ok}).catch(() => {});
-}
-
-function openInputModal(ctx) {
-  inputModalCtx = ctx;
-  const el = document.getElementById('test-prompt');
-  if (!el) return;
-  const fields = ctx.fields || [];
-  const titlePrefix = ctx.caseId ? ctx.caseId + ' · ' : '';
-  el.innerHTML = `
-    <div class="test-prompt-title">✎ ${escHtml(titlePrefix + (ctx.title || '实桩数据录入'))}</div>
-    <div class="test-prompt-msg">${escHtml(ctx.message || '请根据桩上实际显示录入数据')}</div>
-    <div class="test-prompt-fields">
-      ${fields.map(f => {
-        const fid = `input-f-${escHtml(f.name)}`;
-        const label = `<label>${escHtml(f.label || f.name)}</label>`;
-        if (f.type === 'select') {
-          const opts = (f.options || []).map(o =>
-            `<option value="${escHtml(o.value)}">${escHtml(o.label || o.value)}</option>`).join('');
-          return label + `<select id="${fid}"><option value="">请选择</option>${opts}</select>`;
-        }
-        return label + `<input id="${fid}" type="${f.type === 'number' ? 'number' : 'text'}">`;
-      }).join('')}
-    </div>
-    <div class="test-prompt-actions">
-      ${fields.length ? '<button class="btn btn-sm" onclick="closeInputModal()">取消</button>' : ''}
-      <button class="btn btn-sm btn-success" onclick="submitInputModal()">${fields.length ? '提交' : '继续'}</button>
-    </div>`;
-  el.style.display = 'block';
-  el.scrollIntoView({block: 'nearest'});
-}
-
-function closeInputModal() {
-  const el = document.getElementById('test-prompt');
-  if (el) { el.style.display = 'none'; el.innerHTML = ''; }
-  if (inputModalCtx && typeof inputModalCtx.onDone === 'function') inputModalCtx.onDone(null);
-  inputModalCtx = null;
-}
-
-async function submitInputModal() {
-  if (!inputModalCtx) return;
-  const ctx = inputModalCtx;
-  const values = {};
-  (ctx.fields || []).forEach(f => {
-    const el = document.getElementById('input-f-' + f.name);
-    if (el) values[f.name] = el.value;
-  });
-  let result = null;
-  try {
-    const res = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/test/input`, {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({caseId: ctx.caseId, stepIndex: ctx.stepIndex, values})
-    });
-    const d = await res.json();
-    result = d.result || null;
-    if (d.result && typeof ctx.renderManual === 'function') ctx.renderManual(d.result);
-  } catch (e) { /* 静默 */ }
-  const el = document.getElementById('test-prompt');
-  if (el) { el.style.display = 'none'; el.innerHTML = ''; }
-  inputModalCtx = null;
-  if (typeof ctx.onDone === 'function') ctx.onDone(result);
-}
-
-function promptStepInput(i) {
-  if (!currentCase) return;
-  const s = currentCase.steps[i];
-  if (!s) return;
-  const icfg = s.input || {};
-  openInputModal({
-    caseId: currentCase.id, stepIndex: i,
-    title: s.title || '实桩数据录入',
-    message: icfg.message || '请根据桩上实际显示录入数据',
-    fields: icfg.fields || [{name: 'value', label: '实测值'}],
-    renderManual: (result) => {
-      const el = document.getElementById('step-result-' + i);
-      if (el) { el.className = 'test-step-result na'; el.textContent = '• ' + (result.detail || '已录入'); }
-      recordStepResult(i, null);
-    }
-  });
-}
-
-window.addEventListener('beforeunload', () => {
-  if (testPollTimer) clearInterval(testPollTimer);
-});
-window.addEventListener('beforeunload', () => {
-  if (testPollTimer) clearInterval(testPollTimer);
 });
 </script>
 {% endblock %}

@@ -1,0 +1,1596 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  main.container { max-width:1700px; }
+  .test-header { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+  .test-header h1 { margin-bottom:0; }
+  .test-layout { display:grid; grid-template-columns:300px minmax(360px, 1fr) minmax(380px, 1fr); gap:16px; align-items:start; }
+  @media (max-width:1280px){ .test-layout { grid-template-columns:1fr; } }
+  .test-col { background:var(--panel-2); border-radius:10px; box-shadow:0 1px 4px rgba(0,0,0,0.08); overflow:hidden; }
+  .test-scroll { max-height:calc(100vh - 150px); overflow-y:auto; }
+  .test-side-head { display:flex; align-items:center; gap:8px; padding:10px 14px; font-size:13px; font-weight:600; color:var(--text); background:var(--panel-2); border-bottom:1px solid var(--line); border-top:1px solid var(--line); }
+  .test-side-head:first-child{ border-top:none; }
+  .test-side-head .count { margin-left:auto; font-weight:400; color:var(--dim); font-size:12px; }
+  .test-filters { display:flex; gap:6px; padding:8px 10px; border-bottom:1px solid var(--line); }
+  .test-filters select, .test-filters input { padding:5px 8px; font-size:12px; border:1px solid var(--line); border-radius:5px; min-width:0; }
+  .test-filters select { width:108px; }
+  .test-filters input { flex:1; }
+  .test-case-item { padding:7px 12px; border-bottom:1px solid var(--line-soft); cursor:pointer; font-size:13px; line-height:1.4; }
+  .test-case-item:hover{ background:rgba(34,211,238,.06); }
+  .test-case-item.active { background:rgba(34,211,238,.14); }
+  .test-case-item .cid { font-family:Consolas, monospace; font-weight:600; color:var(--accent); margin-right:6px; }
+  .test-case-item .cname { color:var(--text); }
+  .test-case-item .ctag { font-size:10px; padding:1px 5px; border-radius:8px; background:var(--raise); color:var(--muted); margin-left:4px; }
+  .test-case-item .ctag.p0 { background:rgba(251,191,36,.15); color:var(--warn); }
+  .test-run-item { display:flex; align-items:center; gap:6px; padding:7px 12px; border-bottom:1px solid var(--line-soft); cursor:pointer; font-size:12px; }
+  .test-run-item:hover{ background:rgba(34,211,238,.06); }
+  .test-run-item.active { background:rgba(34,211,238,.14); }
+  .test-run-item .rname { font-family:Consolas, monospace; color:var(--text); }
+  .test-run-item .rmeta { margin-left:auto; color:var(--dim); font-size:11px; }
+  .run-dot { width:8px; height:8px; border-radius:50%; display:inline-block; flex-shrink:0; }
+  .run-dot.passed { background:#34a853; }
+  .run-dot.failed { background:#ea4335; }
+  .run-dot.unfinished, .run-dot.running, .run-dot.interrupted { background:#ff9800; }
+  .test-main-body { padding:16px 18px; }
+  .test-title { font-size:17px; font-weight:600; margin-bottom:6px; }
+  .test-meta { display:flex; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:14px; }
+  .test-meta span { background:var(--panel-2); padding:2px 8px; border-radius:10px; }
+  .test-meta span.p0 { background:rgba(251,191,36,.15); color:var(--warn); }
+  .test-section { border-top:1px solid var(--line); padding:12px 0; }
+  .test-section h3 { font-size:13px; color:var(--muted); margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+  .test-section h3 .btn { margin-left:auto; }
+  .test-pre { white-space:pre-wrap; word-break:break-word; font-size:13px; line-height:1.65; color:var(--text); background:var(--panel-2); border-radius:6px; padding:10px 12px; max-height:220px; overflow:auto; }
+  .test-pre.mono { font-family:Consolas, monospace; font-size:12px; }
+  .test-check { display:flex; align-items:flex-start; gap:8px; font-size:13px; padding:4px 0; }
+  .test-check .ok { color:var(--ok); }
+  .test-check .no { color:var(--danger); }
+  .test-check .cdetail { color:var(--dim); font-size:12px; margin-left:6px; }
+  .test-info { font-size:12px; color:var(--dim); margin-top:6px; }
+  .test-actions { display:flex; gap:8px; flex-wrap:wrap; padding:12px 0; border-top:1px solid var(--line); }
+  .test-actions .btn:disabled{ opacity:0.45; cursor:not-allowed; }
+  .test-msglist { background:var(--panel); font-family:Consolas, 'Courier New', monospace; font-size:12px; line-height:1.6; overflow-y:auto; flex:1; padding:8px 12px; }
+  .test-msg { border-bottom:1px solid #262643; padding:3px 0; white-space:pre-wrap; word-break:break-all; color:var(--dim); }
+  .test-msg.out { color:#a5d6a7; }
+  .test-msg.in { color:#4fc3f7; }
+  .test-msg-empty { color:var(--muted); padding:20px; text-align:center; }
+  .test-msg-toolbar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:8px 12px; background:var(--panel-2); border-bottom:1px solid var(--line); font-size:12px; }
+  .test-msg-toolbar select { padding:3px 6px; font-size:12px; }
+  .test-banner { background:rgba(251,191,36,.12); border:1px solid rgba(251,191,36,.45); color:var(--warn); padding:8px 12px; border-radius:6px; font-size:12px; margin-bottom:12px; }
+  .var-panel { background:var(--raise); border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:8px; }
+  .var-row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:6px; font-size:12px; color:var(--muted); }
+  .var-row:last-child{ margin-bottom:0; }
+  .var-row label { display:inline-flex; align-items:center; gap:4px; }
+  .var-row input, .var-row select { padding:3px 6px; font-size:12px; border:1px solid var(--line); border-radius:4px;
+                                    background:var(--panel); color:var(--text); }
+  .var-row input::placeholder { color:var(--dim); }
+  .var-row input[type="text"] { width:150px; font-family:Consolas, monospace; }
+  .var-row input[type="number"] { width:78px; }
+  .var-row .var-title { color:var(--accent); font-weight:600; }
+  .btn.active-step { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
+  .view-tabs { display:flex; background:var(--panel-2); border-radius:8px; padding:0 8px; margin-bottom:16px; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
+  .hist-empty { color:var(--dim); text-align:center; padding:20px; }
+  .hist-actions { display:flex; gap:4px; }
+  .step-row { display:flex; align-items:flex-start; gap:8px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; margin-bottom:6px; font-size:13px; }
+  .step-row.active-step-row { border-color:var(--accent); background:rgba(34,211,238,.10); }
+  .step-row.done-step-row { background:rgba(52,211,153,.08); border-color:rgba(52,211,153,.35); }
+  .step-row .step-text { flex:1; line-height:1.55; white-space:pre-wrap; }
+  .step-no { width:22px; height:22px; border-radius:50%; background:var(--raise); color:var(--muted); display:inline-flex; align-items:center; justify-content:center; font-size:11px; flex-shrink:0; }
+  .step-row.done-step-row .step-no { background:#34a853; color:#eaf6ff; }
+  .step-state { font-size:12px; color:var(--dim); white-space:nowrap; }
+  .step-state.sending, .step-state.waiting { color:var(--accent); }
+  .step-state.done { color:var(--ok); }
+  .step-state.failed { color:var(--danger); }
+  .step-state.skipped { color:var(--warn); }
+  .step-kind { flex-shrink:0; font-size:11px; font-weight:700; width:18px; height:18px;
+               border-radius:4px; display:inline-flex; align-items:center; justify-content:center; }
+  .step-kind.kA { background:rgba(110,168,255,.16); color:var(--sky); }
+  .step-kind.kB { background:rgba(251,191,36,.15); color:var(--warn); }
+  .step-kind.kC { background:rgba(167,139,250,.16); color:#c4b5fd; }
+  .step-sub { color:var(--dim); font-size:11px; margin-left:4px; }
+  .test-result { padding:10px 14px; border-radius:8px; font-size:14px; font-weight:600; margin:10px 0; }
+  .test-result.ok { background:rgba(52,211,153,.12); color:var(--ok); border:1px solid rgba(52,211,153,.4); }
+  .test-result.bad { background:rgba(251,113,133,.12); color:var(--danger); border:1px solid rgba(251,113,133,.4); }
+</style>
+
+<div class="test-header">
+  <h1>🧪 测试模式</h1>
+  <select id="tm-cp" style="width:260px;">
+    <option value="">-- 选择充电桩 --</option>
+    {% for cp in charge_points %}
+    <option value="{{ cp.charge_box_id }}" {% if cp.online %}data-online="1"{% endif %}>{{ cp.charge_box_id }}{% if cp.online %} ●{% endif %}</option>
+    {% endfor %}
+  </select>
+  <button class="btn" onclick="document.getElementById('tm-file').click()">📥 导入测试用例</button>
+  <input type="file" id="tm-file" accept=".xlsx,.csv" style="display:none;">
+  <span id="tm-hint" style="font-size:12px;color:var(--dim);"></span>
+</div>
+
+<div class="view-tabs">
+  <button class="tab-btn active" id="view-tab-run" onclick="switchView('run')">测试执行</button>
+  <button class="tab-btn" id="view-tab-history" onclick="switchView('history')">历史记录</button>
+</div>
+
+<div id="view-run">
+<div class="test-layout">
+  <!-- 左：用例 + 记录 -->
+  <div class="test-col test-scroll">
+    <div class="test-side-head">测试用例 <span class="count" id="case-count"></span></div>
+    <div class="test-filters">
+      <select id="tm-module" onchange="loadCases()"><option value="">全部模块</option></select>
+      <input id="tm-search" placeholder="编号/名称" oninput="renderCases()">
+    </div>
+    <div id="case-list"></div>
+    <div class="test-side-head">测试记录 <span id="run-cp-tag" style="font-weight:400;color:var(--dim);font-size:11px;"></span> <span class="count" id="run-count"></span></div>
+    <div id="run-list"><div class="empty" style="padding:14px;font-size:12px;">选择用例后显示</div></div>
+  </div>
+
+  <!-- 中：用例详情 / 指引 -->
+  <div class="test-col test-scroll">
+    <div class="test-main-body" id="case-detail">
+      <div class="empty">← 请选择测试用例（未导入时点击右上角“导入测试用例”）</div>
+    </div>
+  </div>
+
+  <!-- 右：报文 -->
+  <div class="test-col" style="display:flex; flex-direction:column; height:calc(100vh - 150px);">
+    <div class="test-msg-toolbar">
+      <strong id="msg-title">报文</strong>
+      <span id="msg-info" style="color:var(--dim);"></span>
+      <label style="margin-left:auto;">每页
+        <select id="tm-page-size" onchange="changePageSize()">
+          <option>10</option><option selected>20</option><option>50</option><option>100</option>
+        </select>
+      </label>
+      <button class="btn btn-sm" id="tm-prev" onclick="gotoPage(-1)">上一页</button>
+      <span class="page-info-text" id="tm-page-info">0 / 0</span>
+      <button class="btn btn-sm" id="tm-next" onclick="gotoPage(1)">下一页</button>
+      <button class="btn btn-sm" id="msg-view-btn" onclick="toggleMsgView()" title="在原始报文与梳理报文之间切换">🧾 原始报文</button>
+      <label>导出
+        <select id="exp-fmt">
+          <option value="txt">TXT</option><option value="csv">CSV</option><option value="xlsx">Excel</option>
+        </select>
+        <select id="exp-style">
+          <option value="raw">原文</option><option value="summary">梳理</option>
+        </select>
+      </label>
+      <button class="btn btn-sm" onclick="exportRun()">导出本次</button>
+      <button class="btn btn-sm" onclick="exportAll()">导出全部</button>
+    </div>
+    <div class="test-msglist" id="msg-list"><div class="test-msg-empty">暂无报文</div></div>
+  </div>
+</div>
+</div><!-- /view-run -->
+
+<!-- 历史记录 -->
+<div id="view-history" style="display:none;">
+  <div class="test-col" style="padding:16px 18px;margin-bottom:16px;">
+    <div class="stats-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px;">
+      <div class="stat-card"><div class="stat-value" id="hist-total">0</div><div class="stat-label">测试记录</div></div>
+      <div class="stat-card"><div class="stat-value" id="hist-passed" style="color:var(--ok);">0</div><div class="stat-label">通过</div></div>
+      <div class="stat-card"><div class="stat-value" id="hist-failed" style="color:var(--danger);">0</div><div class="stat-label">未通过</div></div>
+      <div class="stat-card"><div class="stat-value" id="hist-unfinished" style="color:var(--warn);">0</div><div class="stat-label">未完成</div></div>
+    </div>
+    <div class="ops-inline" style="margin-bottom:12px;">
+      <select id="hist-cp" onchange="renderHistory()" style="width:150px;"><option value="">全部充电桩</option></select>
+      <select id="hist-profile" onchange="renderHistory()" style="width:170px;"><option value="">全部档案</option></select>
+      <select id="hist-case" onchange="renderHistory()" style="width:180px;"><option value="">全部用例</option></select>
+      <select id="hist-status" onchange="renderHistory()" style="width:130px;">
+        <option value="">全部状态</option><option value="passed">通过</option>
+        <option value="failed">未通过</option><option value="unfinished">未完成</option><option value="running">进行中</option>
+      </select>
+      <input id="hist-search" placeholder="充电桩 / 记录时间" oninput="renderHistory()" style="width:180px;">
+      <button class="btn btn-sm" onclick="loadHistory()">刷新</button>
+      <span style="flex:1;"></span>
+      <select id="hist-fmt">
+        <option value="txt">TXT</option><option value="csv">CSV</option><option value="xlsx">Excel</option>
+      </select>
+      <select id="hist-style">
+        <option value="raw">原文</option><option value="summary">梳理</option>
+      </select>
+      <button class="btn btn-sm"
+        onclick="exportAll(document.getElementById('hist-fmt').value, document.getElementById('hist-style').value)">导出全部结果</button>
+    </div>
+    <table>
+      <thead><tr>
+        <th>记录</th><th>用例</th><th>充电桩</th><th>状态</th><th>报文</th><th>开始 / 结束</th><th style="width:220px;">操作</th>
+      </tr></thead>
+      <tbody id="hist-body"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="test-col" style="padding:16px 18px;">
+    <h3 style="font-size:14px;color:var(--muted);margin-bottom:10px;">已导入的测试用例文件</h3>
+    <table>
+      <thead><tr><th>文件名</th><th>用例数</th><th>模板数</th><th>大小</th><th>导入时间</th><th style="width:90px;">操作</th></tr></thead>
+      <tbody id="imports-body"><tr><td colspan="6" class="empty">加载中…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script src="/static/js/test_mode/plan.js"></script>
+<script src="/static/js/test_mode/runner.js"></script>
+<script>
+
+const state = {
+  cases:[], filtered: [], case: null, cpId: '', run: null, runId: null,
+  running: false, activeRun: null, records: [], page: 1, pageSize: 20, total: 0,
+  follow: true, preOk: false, manualOk: false, pollTimer: null,
+  msgSource: '', timeValues:{}, uidOverride:null, templates: [],
+  frames: [], allRuns: [], imports: [], view: 'run', msgView: 'pretty',
+  plan: [], planDoc: null, planError: '', stepIndex: 0, stepState:{},
+  lastMsgs:null, lastData: null, autoRunning: false, audit: [],
+  owner: (window.sessionStorage && sessionStorage.getItem('testModeOwner'))
+    || ('ui-' + Math.random().toString(36).slice(2, 10)),
+  runDetail: null, heartbeatTimer: null, msgAbort: null, pendingProgress: [],
+  watchTimer: null, runTxId: '',
+  // browser = 本页面执行；server = 服务端执行器（MCP/agent）在跑，本页面只读
+  executor: 'browser',};
+try { sessionStorage.setItem('testModeOwner', state.owner); } catch (e) { /* 忽略 */ }
+
+// ==================== 初始化 ====================
+document.getElementById('tm-cp').addEventListener('change', function () {
+  state.cpId = this.value;
+  refreshPreconditions();
+  if (state.case) loadRuns();
+});
+
+// 后台标签页定时器会被节流：回到前台立即补一次心跳
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.autoRunning && state.activeRun) {
+    const stepNo = state.plan[state.stepIndex] ? state.plan[state.stepIndex].no:0;
+    trackProgress(sendProgress(stepNo, []));
+  }
+});
+
+init();
+
+async function init() {
+  updateMsgViewBtn();
+  await loadCases();
+  await loadTemplates();
+  const r = await fetch('/api/test/active').then(r => r.json());
+  if (r.active) await attachActive(r.active);
+  startIdleWatch();   // 页面先打开、测试后开始的情况：空闲时也要盯着
+}
+
+// 接管一条正在进行的测试（页面刷新或测试稍后开始都能接上）
+async function attachActive(active) {
+  state.activeRun = active;
+  state.executor = active.executor || 'browser';
+  state.running = true;
+  document.getElementById('tm-cp').value = active.charge_box_id;
+  state.cpId = active.charge_box_id;
+  await selectCase(active.case_id, {silent:true});
+  state.runId = active.run_id;
+  state.run = {run_id:active.run_id, name: active.name, case_id: active.case_id,
+               charge_box_id: active.charge_box_id};
+  state.page = 1; state.follow = true;
+  if (state.view !== 'run') switchView('run');
+  await loadRuns();
+  await loadMessages();
+  await loadRunDetail(state.runId);
+  startPolling();
+  renderStepPlan();
+  renderActions();
+}
+
+// 空闲时每 3s 看一眼有没有 agent 侧启动的测试，有就自动接管展示
+function startIdleWatch() {
+  if (state.watchTimer) return;
+  state.watchTimer = setInterval(async () => {
+    if (state.running || document.hidden) return;
+    try {
+      const r = await fetch('/api/test/active').then(x => x.json());
+      // 只接管服务端执行器：页面自己开的测试由本页管理，不抢别人的
+      if (r.active && r.active.executor === 'server') await attachActive(r.active);
+    } catch (e) { /* 忽略网络抖动 */ }
+  }, 3000);
+}
+
+// ==================== 用例列表 ====================
+async function loadCases() {
+  const module = document.getElementById('tm-module').value;
+  const data = await fetch(`/api/test/cases?module=${encodeURIComponent(module)}`).then(r => r.json());
+  state.cases = data.cases || [];
+  const sel = document.getElementById('tm-module');
+  const keep = sel.value;
+  sel.innerHTML = '<option value="">全部模块</option>' +
+    (data.modules || []).map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('');
+  sel.value = keep;
+  renderCases();
+  document.getElementById('tm-hint').textContent =
+    state.cases.length ? `已导入 ${state.cases.length} 条用例` : '尚未导入用例，请点击“导入测试用例”';
+}
+
+function renderCases() {
+  const q = document.getElementById('tm-search').value.trim().toLowerCase();
+  state.filtered = state.cases.filter(c =>
+    !q || c.case_id.toLowerCase().includes(q) || (c.name || '').toLowerCase().includes(q));
+  document.getElementById('case-count').textContent = `${state.filtered.length} 条`;
+  const box = document.getElementById('case-list');
+  if (!state.filtered.length) {
+    box.innerHTML = '<div class="empty" style="padding:14px;font-size:12px;">无匹配用例</div>';
+    return;
+  }
+  box.innerHTML = state.filtered.map(c => `
+    <div class="test-case-item ${state.case && state.case.case_id === c.case_id ? 'active' : ''}"
+         data-cid="${escapeHtml(c.case_id)}" onclick="selectCase(this.dataset.cid)">
+      <span class="cid">${escapeHtml(c.case_id)}</span><span class="cname">${escapeHtml(c.name)}</span>
+      <span class="ctag ${c.priority === 'P0' ? 'p0' : ''}">${escapeHtml(c.priority || '-')}</span>
+      ${c.core ? '<span class="ctag p0">★</span>' : ''}
+    </div>`).join('');
+}
+
+// ==================== 用例详情 ====================
+async function selectCase(caseId, opts) {
+  const silent = !!(opts && opts.silent);   // 自动接管时不弹确认框
+  if (!silent && state.running && state.run && state.run.case_id !== caseId) {
+    if (!confirm('当前有进行中的测试，切换用例不会停止它。继续？')) return;
+  }
+  const c = state.cases.find(x => x.case_id === caseId);
+  if (!c) return;
+  state.case = c;
+  state.manualOk = false;
+  renderCases();
+  await loadPlan(caseId);
+  renderCaseDetail();
+  await loadRuns();
+  await refreshPreconditions();
+  renderActions();
+}
+
+function renderCaseDetail() {
+  const c = state.case;
+  const box = document.getElementById('case-detail');
+  box.innerHTML = `
+    <div class="test-title">${escapeHtml(c.case_id)}　${escapeHtml(c.name)}</div>
+    <div class="test-meta">
+      <span>${escapeHtml(c.module || '-')}</span>
+      <span class="${c.priority === 'P0' ? 'p0' : ''}">${escapeHtml(c.priority || '-')}</span>
+      ${c.core ? '<span class="p0">★ 核心</span>' : ''}
+      ${state.planDoc && state.planDoc.profile
+        ? `<span title="设备档案：断言按该档案生成">档案 ${escapeHtml(state.planDoc.profile)}</span>` : ''}
+    </div>
+
+    <div class="test-section">
+      <h3>前置条件检查 <button class="btn btn-sm" onclick="refreshPreconditions()">刷新检查</button></h3>
+      <div id="pre-checks"><span style="font-size:12px;color:var(--dim);">检查中…</span></div>
+      <div class="test-pre" style="margin-top:8px;">${escapeHtml(c.precondition || '（无用例前置条件描述）')}</div>
+      <label class="test-check" style="margin-top:8px;">
+        <input type="checkbox" id="pre-manual" onchange="state.manualOk=this.checked; renderActions();">
+        <span>我已按上述前置条件检查现场（如枪空闲、无插枪、无故障、已清空历史曲线）</span>
+      </label>
+    </div>
+
+    <div class="test-actions" id="action-bar"></div>
+    <div id="live-banner" style="display:none;margin:10px 0;padding:10px 12px;border-radius:8px;
+         border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);font-size:13px;line-height:1.7;">
+      <div id="live-title" style="font-weight:600;"></div>
+      <div id="live-hint" style="margin-top:4px;"></div>
+      <button class="btn btn-sm" id="live-skip" style="margin-top:6px;" onclick="skipCurrentRun()">因条件不允许，跳过本用例</button>
+    </div>
+    <div id="test-result" class="test-result" style="display:none;"></div>
+    <div id="run-deviations" class="test-section" style="display:none;"></div>
+
+    <div class="test-section">
+      <h3>操作步骤</h3>
+      <div class="test-pre">${escapeHtml(c.steps || '（无）')}</div>
+    </div>
+
+    ${state.planError ? `<div class="test-banner" style="background:rgba(251,113,133,.12);border-color:rgba(251,113,133,.45);color:var(--danger);">
+      执行计划编译失败：${escapeHtml(state.planError)}</div>` : ''}
+
+    <div class="test-section">
+      <h3>测试步骤（按用例顺序）
+        <span style="margin-left:auto;display:flex;gap:6px;align-items:center;">
+          <select id="tpl-select" onchange="useTemplate()" style="padding:4px 6px;font-size:12px;max-width:220px;">
+            <option value="">报文模板…</option>
+          </select>
+          <button class="btn btn-sm" onclick="renderMessage()">重新套用变量</button>
+          <button class="btn btn-sm" onclick="newUid()">换 messageId</button>
+          <button class="btn btn-sm" onclick="copyCaseMessage()">复制</button>
+        </span>
+      </h3>
+      <div id="step-plan"></div>
+      <div class="var-panel" id="var-panel"></div>
+      <div id="step-editor">
+        <textarea id="case-msg" style="width:100%;height:130px;font-family:Consolas,monospace;font-size:12px;padding:8px;border:1px solid var(--line);border-radius:6px;"></textarea>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span id="step-hint" style="font-size:12px;color:var(--accent);"></span>
+          ${c.expect ? `<span style="font-size:12px;color:var(--accent);">预期应答：${escapeHtml(c.expect)}</span>` : ''}
+          <span style="font-size:12px;color:var(--dim);">变量只替换报文里“已存在”的字段；发送时放行字段缺失/多余/类型/取值/JSON 语法问题</span>
+          <span id="send-result" style="font-size:12px;"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="test-section">
+      <h3>预期结果</h3>
+      ${c.wait_seconds ? `<div class="test-info" style="margin-bottom:6px;">建议发送后等待 ${c.wait_seconds} 秒再观察/判定</div>` : ''}
+      <div class="test-pre">${escapeHtml(c.expected || '（无）')}</div>
+    </div>
+    <div class="test-section">
+      <h3>判定依据 / 观察点</h3>
+      <div class="test-pre">${escapeHtml(c.criteria || '（无）')}</div>
+    </div>
+    <div style="height:8px;"></div>`;
+  state.uidOverride = null;
+  state.frames = extractFrames(c.message);
+  state.stepIndex = 0;
+  state.stepState = {};
+  state.lastMsgs = null;
+  state.audit = [];
+  const resultEl = document.getElementById('test-result');
+  if (resultEl) { resultEl.style.display = 'none'; resultEl.textContent = ''; }
+  fillTemplateSelect();
+  const firstFrame = (state.plan.find(s => s.frame) || {}).frame || (c.message || '');
+  setMessageSource(firstFrame, true);
+  renderStepPlan();
+  updateEditorForStep();
+  renderActions();
+}
+
+// 一帧一行：[2,"id","Action",{...}]
+function extractFrames(text) {
+  if (!text) return [];
+  return text.split(/\r?\n/).map(s => s.trim()).filter(s => s.startsWith('['));
+}
+
+// ==================== 执行计划（服务端编译，前端只渲染） ====================
+async function loadPlan(caseId) {
+  state.planDoc = null;
+  state.plan = [];
+  state.planError = '';
+  try {
+    const resp = await fetch(`/api/test/cases/${encodeURIComponent(caseId)}/plan`);
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      state.planError = data.detail || `HTTP ${resp.status}`;
+      return;
+    }
+    state.planDoc = data;
+    state.plan = TestPlan.adaptPlanForRender(data);
+  } catch (e) {
+    state.planError = e.message || String(e);
+  }
+}
+
+function isViewingActive() {
+  return !!(state.running && state.activeRun && state.activeRun.run_id === state.runId);
+}
+
+const STEP_STATE_TEXT = {sending:'发送中…', waiting: '等待中…', done: '✓ 完成',
+                         failed: '✗ 失败', skipped: '⊘ 跳过'};
+
+function renderStepPlan() {
+  const box = document.getElementById('step-plan');
+  if (!box) return;
+  if (!state.plan.length) {
+    box.innerHTML = '<div class="test-info">该用例没有解析出操作步骤，可直接使用下方编辑器发送报文</div>';
+    return;
+  }
+  box.innerHTML = state.plan.map((s, i) => {
+    const st = state.stepState[s.no];
+    const active = i === state.stepIndex && state.autoRunning;
+    const cls = active ? 'active-step-row' : (st === 'done' ? 'done-step-row' : '');
+    const label = STEP_STATE_TEXT[st] || (active ? '执行中…' : '等待');
+    const kind = s.kind || 'A';
+    const kindTitle = kind === 'A' ? '平台主动：发完按应答/间隔推进'
+      : kind === 'B' ? '平台主动+触发等待：发完等桩主动请求' : '桩主动：等待指定请求后推进';
+    return `<div class="step-row ${cls}">
+      <span class="step-no">${st === 'done' ? '✓' : s.no}</span>
+      <span class="step-kind k${kind}" title="${kindTitle}">${kind}</span>
+      <span class="step-text">${escapeHtml(s.text)}<span class="step-sub">· ${escapeHtml(s.extraText || s.stageText || '')}</span></span>
+      <span class="step-state ${st || ''}">${label}</span>
+    </div>`;
+  }).join('');
+}
+
+function updateEditorForStep() {
+  const s = state.plan[state.stepIndex];
+  const hint = document.getElementById('step-hint');
+  if (hint) {
+    hint.textContent = s
+      ? `当前步骤 ${s.no}/${state.plan.length}${state.autoRunning ? '（自动执行中）' : ''}`
+      : '';
+  }
+  if (s && s.frame) {
+    state.uidOverride = null;
+    setMessageSource(s.frame, false);
+  }
+}
+
+// -------------------- 执行器（解释服务端下发的 plan） --------------------
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function fetchLastMessages() {
+  const q = `/api/test/runs/${state.runId}/messages?page=1&page_size=500`;
+  const first = await fetch(q).then(r => r.json()).catch(() => ({}));
+  const total = first.total || 0;
+  if (total <= 500) return first;
+  const lastPage = Math.ceil(total / 500);
+  return fetch(`/api/test/runs/${state.runId}/messages?page=${lastPage}&page_size=500`)
+    .then(r => r.json()).catch(() => ({}));
+}
+
+async function messageTotal() {
+  return (await fetchLastMessages()).total || 0;
+}
+
+// 匹配语义只有一处实现（static/js/test_mode/plan.js），与服务端 step_schema.payload_matches 对齐
+function payloadMatches(payload, match) {
+  return TestPlan.payloadMatches(payload, match);
+}
+
+// 本步骤的报文锚点：等待只看该步开始后到达的新报文
+let anchorStep = null;
+let anchorPromise = Promise.resolve(0);
+function anchorFor(stepNo) {
+  if (anchorStep !== stepNo) {
+    anchorStep = stepNo;
+    anchorPromise = messageTotal();
+  }
+  return anchorPromise;
+}
+
+// 报文的 action 字段在日志里带 "(CALL)/(CALLRESULT) [raw]" 后缀，匹配前先归一化
+function msgActionName(m) {
+  return String((m && m.action) || '')
+    .replace(/\s*\((CALLRESULT|CALLERROR|CALL)\)(\s*\[raw\])?.*$/i, '').trim();
+}
+
+function isCallMsg(m) {
+  if (m.direction !== 'IN') return false;
+  if (m.msg_type === 2) return true;
+  if (/\(CALL\)/i.test(m.action || '')) return true;
+  return /^\[\s*2\s*,/.test(String(m.raw || '').trim());
+}
+
+function isResultMsg(m) {
+  if (m.direction !== 'IN') return false;
+  if (m.msg_type === 3 || m.msg_type === 4) return true;
+  if (/\(CALL(RESULT|ERROR)\)/i.test(m.action || '')) return true;
+  return /^\[\s*[34]\s*,/.test(String(m.raw || '').trim());
+}
+
+// reject：同 action 的应答到了但内容不匹配 -> 立即失败，不等满超时
+async function waitMessages(beforeSeq, timeoutMs, predicate, reject) {
+  const deadline = Date.now() + Math.max(0, timeoutMs);
+  while (state.autoRunning && Date.now() < deadline) {
+    await sleep(300);
+    const data = await fetchLastMessages();
+    const msgs = data.messages || [];
+    for (const m of msgs) {
+      const p = m.payload || {};
+      if (p && p.transactionId != null) state.runTxId = String(p.transactionId);
+    }
+    const hit = msgs.find(m => m.seq > beforeSeq && predicate(m));
+    if (hit) return {ok:true, ts: Date.parse(hit.ts_iso) || Date.now(), seq: hit.seq};
+    if (reject && msgs.some(m => m.seq > beforeSeq && reject(m))) return {ok:false, mismatch: true};
+  }
+  return {ok:false, stopped: !state.autoRunning};
+}
+
+async function waitConf(matcher, timeoutMs, policy, sinceSeq) {
+  const before = sinceSeq != null ? sinceSeq:await anchorPromise;
+  const action = matcher && matcher.action;
+  const match = (matcher && matcher.match) || {};
+  const sameAction = m => isResultMsg(m) && (!action || msgActionName(m) === action);
+  return waitMessages(before, timeoutMs,
+    m => sameAction(m) && payloadMatches(m.payload, match),
+    Object.keys(match).length ? sameAction:null);
+}
+
+async function waitRequest(matcher, timeoutMs, policy, sinceSeq) {
+  const before = sinceSeq != null ? sinceSeq:await anchorPromise;
+  return waitMessages(before, timeoutMs, m =>
+    isCallMsg(m) && msgActionName(m) === matcher.action &&
+    payloadMatches(m.payload, matcher.match));
+}
+
+function makeRunnerIO() {
+  return {
+    isRunning:() => state.autoRunning,
+    messageTotal,
+    sendFrame: async (frame) =>{
+      state.timeValues = detectTimeFields(frame);
+      setMessageSource(frame, false);
+      let text = applyFieldValues(substPlaceholders(frame));
+      text = text.replace(/<RUN_TRANSACTION_ID>/g, state.runTxId || '0');
+      return postFrame(text);
+    },
+    waitConf,
+    waitRequest,
+    sleep,
+    now:() => Date.now(),};
+}
+
+async function finishRun(res) {
+  if (!isViewingActive()) return;
+  const total = (state.planDoc && state.planDoc.steps ? state.planDoc.steps.length:state.plan.length);
+  const failed = (res && res.failedCount) || 0;
+  let note = res && res.aborted
+    ? `测试中止：${res.reason || '未知原因'}`
+    : (failed ? `完成 ${total} 步，其中 ${failed} 步失败` : `完成全部 ${total} 步`);
+  const mismatch = await replyMismatch();
+  if (mismatch) note += `；${mismatch}`;
+  const audit = (res && res.audit) || [];
+  if (audit.length) {
+    note += `；审计：${audit.map(a => `步骤 ${a.step} ${a.type}${a.action ? '(' + a.action + ')' : ''}`).join('；')}`;
+  }
+  const clientStatus = (res && res.aborted) || failed || mismatch ? 'failed' : 'passed';
+
+  // 先等所有步骤事件写进服务端，再上报总结论（否则服务端复核可能看不到最后一步）
+  await Promise.allSettled(state.pendingProgress.slice(0));
+  state.pendingProgress = [];
+
+  // 只上报观测与客户端建议结论；最终判定由服务端复核
+  await sendProgress(0, [{
+    step_no:0, event_type: 'run_result',
+    payload:{aborted:!!(res && res.aborted), reason: (res && res.reason) || '',
+              failed_count: failed, client_status: clientStatus}
+  }]);
+  await stopTest(clientStatus, note, false, false);
+}
+
+// 服务端已结束（中断/完成）时停止本地执行器，避免继续发报文
+function haltRunner(reason) {
+  if (!state.autoRunning) return;
+  state.autoRunning = false;
+  stopHeartbeat();
+  showSendResult(reason, true);
+  if (state.activeRun) loadRunDetail(state.activeRun.run_id).then(renderActions);
+}
+
+// 执行进度回写：租约续期 + 事件落库（失败不打断测试）
+async function sendProgress(stepNo, events) {
+  if (!state.activeRun) return true;
+  try {
+    const resp = await fetch(`/api/test/runs/${state.activeRun.run_id}/progress`, {
+      method:'POST', headers:{'Content-Type': 'application/json'},
+      body:JSON.stringify({owner:state.owner, step_no: stepNo || 0, events: events || []})
+    });
+    let data = {};
+    try { data = await resp.json(); } catch (e) { /* 忽略 */ }
+    if (resp.status === 409) {
+      haltRunner('无法继续执行：' + (data.detail || '另一个页面正在执行该测试'));
+      return false;
+    }
+    if (!resp.ok) {
+      console.warn('[progress] HTTP', resp.status, data);
+      return true;
+    }
+    if (data.status && data.status !== 'running') {
+      haltRunner(`测试已在服务端结束（${data.status}），停止执行`);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.warn('[progress]', e);
+    return true;
+  }
+}
+
+function trackProgress(promise) {
+  if (!promise || typeof promise.then !== 'function') return;
+  state.pendingProgress.push(promise);
+  const clean = () => {
+    const i = state.pendingProgress.indexOf(promise);
+    if (i >= 0) state.pendingProgress.splice(i, 1);
+  };
+  promise.then(clean, clean);
+}
+
+function startHeartbeat() {
+  stopHeartbeat();
+  state.heartbeatTimer = setInterval(() => {
+    if (!state.autoRunning) return;
+    const stepNo = state.plan[state.stepIndex] ? state.plan[state.stepIndex].no:0;
+    trackProgress(sendProgress(stepNo, []));
+  }, 5000);
+}
+
+function stopHeartbeat() {
+  if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
+  state.heartbeatTimer = null;
+}
+
+async function runAllSteps(planDoc, preservedStates) {
+  if (!isViewingActive()) return;
+  const plan = planDoc || state.planDoc;
+  if (!plan) return;
+  state.autoRunning = true;
+  state.stepState = Object.assign({}, preservedStates || {});
+  state.audit = [];
+  anchorStep = null;
+  anchorPromise = messageTotal();
+  renderStepPlan();
+  startHeartbeat();
+
+  const startedSteps = new Set();
+  // ackStep>0 表示该步已完成，服务端据此更新 last_acked_step（续跑依据）
+  const record = (stepNo, eventType, payload, ackStep = 0) => {
+    trackProgress(sendProgress(ackStep, [{step_no:stepNo, event_type: eventType, payload}]));
+  };
+  const recordStart = no => {
+    if (startedSteps.has(no)) return;
+    startedSteps.add(no);
+    trackProgress(Promise.resolve(anchorPromise)
+      .then(before => sendProgress(0, [{step_no:no, event_type: 'step_start',
+                                        payload:{msg_seq_before:before}}]))
+      .catch(() => sendProgress(0, [{step_no:no, event_type: 'step_start', payload:{}}])));
+  };
+
+  const hooks = {
+    onStepState(no, st) {
+      anchorFor(no);
+      const idx = state.plan.findIndex(x => x.no === no);
+      if (idx >= 0 && state.stepIndex !== idx) {
+        state.stepIndex = idx;
+        updateEditorForStep();
+      }
+      state.stepState[no] = st;
+      renderStepPlan();
+      if (st === 'sending' || st === 'waiting') {
+        recordStart(no);
+      } else if (st === 'done' || st === 'failed' || st === 'skipped') {
+        record(no, 'step_result', {state:st, ok: st === 'done'}, no);
+      }
+    },
+    onTimeout(no, source, policy, ms) {
+      showSendResult(`步骤 ${no} 等待 ${source} 超时（${Math.round(ms / 1000)}s，策略 ${policy}）`, true);
+      record(no, 'timeout', {source, policy, elapsed_ms:ms});
+    },
+    onAudit(ev) {
+      state.audit.push(ev);
+      console.warn('[audit]', ev);
+      record(ev.step || 0, 'audit', ev);
+    },
+    onStatePersist() {},
+    onResult() {},
+  };
+
+  let res = null;
+  try {
+    res = await TestRunner.executePlan(plan, makeRunnerIO(), hooks);
+  } catch (e) {
+    res = {aborted:true, reason: '执行器异常：' + (e.message || e), failedCount: 0, audit: []};
+  } finally {
+    state.autoRunning = false;
+    stopHeartbeat();
+  }
+  await finishRun(res || {});
+  renderStepPlan();
+}
+
+function showSendResult(text, isErr) {
+  const out = document.getElementById('send-result');
+  if (!out) return;
+  out.style.color = isErr ? '#ea4335' : '#34a853';
+  out.textContent = text;
+}
+
+function showResult(status, note) {
+  const el = document.getElementById('test-result');
+  if (!el) return;
+  const ok = status === 'passed';
+  const label = ok ? '✓ 测试通过' : status === 'interrupted' ? '⊘ 测试中断'
+    : status === 'skipped' ? '⊘ 测试跳过（前置条件不满足）'
+    : status === 'abnormal' ? '⊘ 测试异常（人工中止）' : '✗ 测试未通过';
+  el.className = 'test-result ' + (ok ? 'ok' : 'bad');
+  el.style.display = '';
+  el.textContent = `${label}　${note || ''}`;
+}
+
+// 本次执行用的设备档案 + 被收窄过的断言（谁改的、从什么改到什么、依据是什么）
+function renderDeviations(data) {
+  const el = document.getElementById('run-deviations');
+  if (!el) return;
+  const devs = (data && data.deviations) || [];
+  const prof = (data && data.profile) || '';
+  if (!devs.length && !prof) {
+    el.style.display = 'none';
+    el.innerHTML = '';
+    return;
+  }
+  const fmt = v => v == null ? '-' : (Array.isArray(v) ? v.join(' / ') : String(v));
+  el.style.display = '';
+  el.innerHTML = `<h3>设备档案${prof ? '：' + escapeHtml(prof) : '（未声明）'}
+      ${devs.length ? ` · 差异白名单 ${devs.length} 条` : ''}</h3>
+    ${devs.map(d => `<div class="test-pre" style="margin-bottom:4px;">
+       步骤 ${escapeHtml(String(d.step == null ? '-' : d.step))}
+       · ${escapeHtml(d.action || '')} · ${escapeHtml(d.field || '')}：
+       ${escapeHtml(fmt(d.from))} → ${escapeHtml(fmt(d.to))}
+       <span style="color:var(--dim);">依据：${escapeHtml(d.basis || '（缺依据）')}${d.device ? ' · ' + escapeHtml(d.device) : ''}</span>
+     </div>`).join('')}`;
+}
+
+async function replyMismatch() {
+  const expect = ((state.case && state.case.expect) || '').trim();
+  if (!expect || !state.activeRun) return '';
+  const words = expect.match(/Accepted|Rejected|NotSupported|Invalid|Unknown|Occupied|Faulted|Unavailable|Blocked|Pending/g) || [];
+  if (!words.length) return '';
+  const data = await fetch(`/api/test/runs/${state.activeRun.run_id}/messages?page=1&page_size=500`)
+    .then(r => r.json()).catch(() => ({}));
+  const statuses = (data.messages || [])
+    .filter(m => m.direction === 'IN' && m.msg_type === 3 && m.payload && m.payload.status)
+    .map(m => m.payload.status);
+  if (!statuses.length) return '';
+  const bad = [...new Set(statuses.filter(s => !words.includes(s)))];
+  return bad.length ? `应答与预期不符：${bad.join('、')}（预期 ${expect}）` : '';
+}
+
+function renderActions() {
+  const bar = document.getElementById('action-bar');
+  if (!bar) return;
+  const canStart = state.case && state.cpId && state.preOk && state.manualOk
+    && !state.running && !state.planError && state.plan.length > 0;
+  const viewingActive = state.running && state.activeRun && state.activeRun.run_id === state.runId;
+  const hist = !state.running && state.runId;
+  const detail = state.runDetail;
+  // 服务端执行器（MCP/agent）在跑时，本页面只读：不接管、不代跑、不代停
+  const isServerRun = state.running && state.executor === 'server';
+  const canResume = viewingActive && !state.autoRunning && !isServerRun && detail
+    && detail.status === 'running' && detail.last_acked_step < state.plan.length;
+  bar.innerHTML = `
+    <button class="btn btn-success" id="btn-start" onclick="startTest()" ${canStart ? '' : 'disabled'}>▶ 开始测试</button>
+    ${canResume ? `<button class="btn btn-success" onclick="resumeRun()">▶ 继续执行（第 ${detail.last_acked_step + 1} 步起）</button>` : ''}
+    <button class="btn btn-danger" id="btn-stop" onclick="stopTest('unfinished')" ${state.running && !isServerRun ? '' : 'disabled'}>■ 停止测试</button>
+    <button class="btn" onclick="stopTest('passed')" style="${viewingActive && !isServerRun ? '' : 'display:none'}">✓ 通过并结束</button>
+    <button class="btn" onclick="stopTest('failed')" style="${viewingActive && !isServerRun ? '' : 'display:none'}">✗ 未通过并结束</button>
+    <button class="btn" onclick="mark('passed')" ${hist ? '' : 'disabled'} style="${state.running ? 'display:none' : ''}">标记通过</button>
+    <button class="btn" onclick="mark('failed')" ${hist ? '' : 'disabled'} style="${state.running ? 'display:none' : ''}">标记未通过</button>
+    <span style="font-size:12px;color:var(--dim);align-self:center;">${state.running
+      ? `测试进行中：${escapeHtml((state.activeRun && state.activeRun.name) || '')}${viewingActive ? '' : '（当前查看的是历史记录）'}${isServerRun ? '（服务端执行，请在 agent 侧停止）' : ''}`
+      : ''}</span>`;
+}
+
+async function loadRunDetail(runId) {
+  state.runDetail = null;
+  if (!runId) { renderDeviations(null); return null; }
+  try {
+    const data = await fetch(`/api/test/runs/${runId}`).then(r => r.json());
+    if (data && !data.detail) {
+      state.runDetail = data;
+      renderDeviations(data);
+    }
+  } catch (e) { /* 忽略 */ }
+  return state.runDetail;
+}
+
+async function resumeRun() {
+  const detail = state.runDetail;
+  if (!detail || !state.planDoc) return;
+  const from = detail.last_acked_step || 0;
+  const steps = (state.planDoc.steps || []).filter(s => (s.no || 0) > from);
+  if (!steps.length) return alert('没有剩余步骤');
+  const idx = state.plan.findIndex(s => s.no === steps[0].no);
+  state.stepIndex = idx >= 0 ? idx:0;
+  const ok = await sendProgress(from, []);
+  if (ok === false) return;
+  // 服务端已确认完成的步骤保持“完成”状态
+  const done = {};
+  for (const s of state.plan) if ((s.no || 0) <= from) done[s.no] = 'done';
+  const plan = Object.assign({}, state.planDoc, {steps});
+  await runAllSteps(plan, done);
+}
+
+// ==================== 前置条件 ====================
+async function refreshPreconditions() {
+  const el = document.getElementById('pre-checks');
+  if (!state.case || !el) return;
+  const url = `/api/test/cases/${encodeURIComponent(state.case.case_id)}/preconditions?charge_box_id=${encodeURIComponent(state.cpId)}`;
+  const data = await fetch(url).then(r => r.json());
+  state.preOk = !!data.all_ok;
+  el.innerHTML = (data.checks || []).map(c => `
+    <div class="test-check">
+      <span class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'}</span>
+      <span>${escapeHtml(c.name)}<span class="cdetail">${escapeHtml(c.detail || '')}</span></span>
+    </div>`).join('') +
+    `<div class="test-info">现场参考：${escapeHtml((data.info || []).join(' ｜ '))}</div>`;
+  renderActions();
+}
+
+// ==================== 测试会话 ====================
+async function startTest() {
+  if (!state.case) return;
+  const resp = await fetch('/api/test/runs', {
+    method:'POST', headers:{'Content-Type': 'application/json'},
+    body:JSON.stringify({case_id:state.case.case_id, charge_box_id: state.cpId, owner: state.owner})
+  });
+  const data = await resp.json();
+  if (!resp.ok) return alert('无法开始测试：' + (data.detail || resp.status));
+  state.running = true;
+  state.executor = 'browser';
+  state.activeRun = data;
+  state.run = data;
+  state.runId = data.run_id;
+  state.runDetail = {run_id:data.run_id, status: 'running', last_acked_step: 0,
+                     lease_owner: state.owner};
+  state.page = 1; state.follow = true;
+  state.stepIndex = 0;
+  state.stepState = {};
+  const resultEl = document.getElementById('test-result');
+  if (resultEl) { resultEl.style.display = 'none'; resultEl.textContent = ''; }
+  renderDeviations(null);
+  renderActions();
+  renderStepPlan();
+  updateEditorForStep();
+  await loadRuns();
+  await loadMessages();
+  startPolling();
+  runAllSteps();
+}
+
+async function stopTest(status, note, confirmIt = true, override = true) {
+  if (!state.activeRun) return;
+  const runId = state.activeRun.run_id;
+  const label = {unfinished:'停止测试', passed: '通过', failed: '未通过'}[status];
+  if (confirmIt && !confirm(`确认${label}并结束本次测试？`)) return;
+  state.autoRunning = false;
+  stopHeartbeat();
+  const body = {note, owner:state.owner, override};
+  if (override) body.status = status;
+  let data = {};
+  try {
+    const resp = await fetch(`/api/test/runs/${runId}/stop`, {
+      method:'POST', headers:{'Content-Type': 'application/json'},
+      body:JSON.stringify(body)});
+    data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      alert('结束测试失败：' + (data.detail || resp.status));
+      state.autoRunning = false;
+      renderActions();
+      return;
+    }
+  } catch (e) {
+    alert('结束测试失败：' + e.message);
+    return;
+  }
+  state.running = false;
+  state.activeRun = null;
+  state.runDetail = null;
+  stopPolling();
+  renderActions();
+  renderStepPlan();
+  await loadRunDetail(runId);
+  if (data.status && data.status !== 'unfinished') {
+    showResult(data.status, (data.note || note || '') +
+      (data.verdict_source === 'server' ? '（服务端复核）' : '（人工判定）'));
+  }
+  await loadRuns();
+  await loadMessages();
+}
+
+async function mark(status) {
+  if (!state.runId) return;
+  const resp = await fetch(`/api/test/runs/${state.runId}/stop`, {
+    method:'POST', headers:{'Content-Type': 'application/json'},
+    body:JSON.stringify({status, override:true, owner: state.owner})
+  });
+  if (!resp.ok) {
+    const data = await resp.json().catch(() => ({}));
+    alert('标记失败：' + (data.detail || resp.status));
+  }
+  await loadRuns();
+  await loadRunDetail(state.runId);
+}
+
+function startPolling() {
+  stopPolling();
+  // 后台标签页暂停轮询，避免不可见页面与库状态不一致
+  state.pollTimer = setInterval(() => {
+    if (!(state.running && !document.hidden)) return;
+    if (state.executor === 'server') syncServerRun();  // 含换条/结束检测
+    else loadMessages();
+  }, 1500);
+}
+// 服务端执行的测试：检测是否已换到下一条、是否已结束，再刷新横幅与报文
+async function syncServerRun() {
+  let act = null;
+  try {
+    act = (await fetch('/api/test/active').then(r => r.json())).active;
+  } catch (e) { return; }
+  if (!act) { await onServerRunEnded(); return; }          // 这一条跑完了
+  if (act.executor !== 'server') return;                   // 别的页面开的，不接管
+  if (!state.activeRun || act.run_id !== state.activeRun.run_id) {
+    await attachActive(act);                               // 已经换到下一条
+    return;
+  }
+  await loadLive();
+  await loadMessages();
+}
+
+// agent 侧那一条结束了：清状态、显示结果、回到空闲监听（下一条会自动接上）
+async function onServerRunEnded() {
+  const runId = state.activeRun && state.activeRun.run_id;
+  const banner = document.getElementById('live-banner');
+  if (banner) banner.style.display = 'none';
+  state.running = false;
+  state.autoRunning = false;
+  state.activeRun = null;
+  stopPolling();
+  renderActions();
+  renderStepPlan();
+  if (runId) {
+    const d = await loadRunDetail(runId);
+    if (d && d.status) showResult(d.status, d.note || '');
+    await loadMessages();
+  }
+  await loadRuns();
+  startIdleWatch();
+}
+
+async function loadLive() {
+  const banner = document.getElementById('live-banner');
+  if (!banner) return;
+  if (!(state.running && state.executor === 'server' && state.activeRun)) {
+    banner.style.display = 'none';
+    return;
+  }
+  let d = {};
+  try {
+    d = await fetch(`/api/test/runs/${state.activeRun.run_id}/live`).then(r => r.json());
+  } catch (e) { return; }
+  const live = d.live || {};
+  if (!d.active || !live.state) { banner.style.display = 'none'; return; }
+  banner.style.display = '';
+  const stepTxt = live.step_no ? `第 ${live.step_no} 步` : '起跑前检查';
+  const waitTxt = live.state === 'gate' ? '等待现场条件'
+    : live.state === 'waiting' ? `等待 ${live.wait || ''}`.trim() : '下发中';
+  document.getElementById('live-title').textContent =
+    `${d.case_id} ${d.name || ''} · ${stepTxt} · ${waitTxt}`;
+  const bits = [];
+  if (live.hint) bits.push(`请操作：${live.hint}`);
+  if (live.remaining != null) bits.push(`剩余 ${live.remaining}s`);
+  else if (live.timeout_ms) bits.push(`超时 ${Math.round(live.timeout_ms / 1000)}s`);
+  bits.push(`已采集报文 ${d.message_count} 条`);
+  document.getElementById('live-hint').textContent = bits.join('　');
+}
+
+async function skipCurrentRun() {
+  if (!state.activeRun) return;
+  const btn = document.getElementById('live-skip');
+  const label = btn ? btn.textContent:'';
+  if (!confirm('确认跳过当前用例？将记为「异常」，不算通过也不算失败。')) return;
+  // 立即反馈：置灰并改写文案，避免重复点击
+  if (btn) { btn.disabled = true; btn.textContent = '已请求跳过，等待执行器收尾…'; }
+  let ok = false;
+  try {
+    const resp = await fetch(`/api/test/runs/${state.activeRun.run_id}/skip`, {method:'POST'});
+    ok = resp.ok;
+    if (!ok) {
+      const d = await resp.json().catch(() => ({}));
+      alert('跳过失败：' + (d.detail || resp.status));
+    }
+  } catch (e) {
+    alert('跳过失败：' + e.message);
+  }
+  if (!ok && btn) {                    // 失败才恢复按钮；成功就等横幅自动收起
+    btn.disabled = false;
+    btn.textContent = label || '因条件不允许，跳过本用例';
+  }
+}
+
+function stopPolling() {
+  if (state.pollTimer) clearInterval(state.pollTimer);
+  state.pollTimer = null;
+  if (state.msgAbort) {
+    try { state.msgAbort.abort(); } catch (e) { /* 忽略 */ }
+    state.msgAbort = null;
+  }
+}
+
+// ==================== 测试记录 ====================
+async function loadRuns() {
+  if (!state.case) return;
+  const cp = state.cpId ? `&charge_box_id=${encodeURIComponent(state.cpId)}` : '';
+  const data = await fetch(`/api/test/runs?case_id=${encodeURIComponent(state.case.case_id)}${cp}`).then(r => r.json());
+  state.records = data.runs || [];
+  const tag = document.getElementById('run-cp-tag');
+  if (tag) tag.textContent = state.cpId ? `· ${state.cpId}` : '· 全部充电桩';
+  document.getElementById('run-count').textContent = `${state.records.length} 条`;
+  const box = document.getElementById('run-list');
+  if (!state.records.length) {
+    box.innerHTML = '<div class="empty" style="padding:14px;font-size:12px;">暂无测试记录</div>';
+    return;
+  }
+  const stText = {passed:'通过', failed: '未通过', unfinished: '未完成', running: '进行中', interrupted: '中断'};
+  box.innerHTML = state.records.map(r => `
+    <div class="test-run-item ${state.runId === r.id ? 'active' : ''}" onclick="selectRun(${r.id})">
+      <span class="run-dot ${r.status}"></span>
+      <span class="rname">${escapeHtml(r.name)}</span>
+      <span style="color:var(--dim);font-size:11px;">${escapeHtml(r.charge_box_id || '')}</span>
+      <span style="color:var(--dim);">${stText[r.status] || r.status}</span>
+      <span class="rmeta">${r.message_count} 条</span>
+    </div>`).join('');
+}
+
+async function selectRun(id) {
+  state.runId = id;
+  const run = state.records.find(r => r.id === id);
+  if (run) state.run = {run_id:run.id, name: run.name, case_id: run.case_id,
+                        charge_box_id: run.charge_box_id};
+  state.page = 1; state.follow = true;
+  await loadRuns();
+  await loadMessages();
+  await loadRunDetail(id);
+  renderActions();
+  renderStepPlan();
+  if (state.running && state.activeRun && state.activeRun.run_id === id) startPolling();
+  else stopPolling();
+}
+
+// ==================== 报文 ====================
+async function loadMessages() {
+  if (!state.runId) return;
+  const page = state.page;
+  if (state.msgAbort) {
+    try { state.msgAbort.abort(); } catch (e) { /* 忽略 */ }
+  }
+  state.msgAbort = new AbortController();
+  const signal = state.msgAbort.signal;
+  let data;
+  try {
+    data = await fetch(`/api/test/runs/${state.runId}/messages?page=${page}&page_size=${state.pageSize}`,
+                       {signal}).then(r => r.json());
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+    return;
+  }
+  if (!data || data.detail) return;
+  state.total = data.total || 0;
+  const lastPage = Math.max(1, Math.ceil(state.total / state.pageSize));
+  // 跟随最新：自动跳到最后一页
+  if (state.follow && page !== lastPage) {
+    state.page = lastPage;
+    return loadMessages();
+  }
+  state.page = Math.min(page, lastPage);
+  renderMessages(data.messages || [], data);
+}
+
+function renderMessages(msgs, data) {
+  state.lastMsgs = msgs;
+  state.lastData = data;
+  document.getElementById('msg-title').textContent = state.run
+    ? `报文 ${state.run.name}` : '报文';
+  document.getElementById('msg-info').textContent =
+    `共 ${state.total} 条${data.truncated ? '（已达单次上限，后续报文未记录）' : ''}${data.running ? ' · 记录中' : ''}`;
+  const lastPage = Math.max(1, Math.ceil(state.total / state.pageSize));
+  document.getElementById('tm-page-info').textContent = `${state.total ? state.page:0} / ${state.total ? lastPage:0}`;
+  document.getElementById('tm-prev').disabled = state.page <= 1;
+  document.getElementById('tm-next').disabled = state.page >= lastPage;
+
+  const box = document.getElementById('msg-list');
+  if (!msgs.length) {
+    box.innerHTML = '<div class="test-msg-empty">暂无报文</div>';
+    return;
+  }
+  const tag = {2: 'CALL', 3: 'CALLRESULT', 4: 'CALLERROR'};
+  const cp = (state.run && state.run.charge_box_id) || state.cpId || '-';
+  box.innerHTML = msgs.map(m => {
+    const out = m.direction === 'OUT';
+    const ts = fmtLocal(m.ts_iso);
+    const arrow = out ? '▶' : '◀';
+    const line = state.msgView === 'raw'
+      ? `${ts} [${cp}] ${arrow} ${m.raw || JSON.stringify(m.payload)}`
+      : `${ts} [${cp}] ${arrow} [${tag[m.msg_type] || 'OTHER'}] ${JSON.stringify(m.payload)}`;
+    return `<div class="test-msg ${out ? 'out' : 'in'}">${escapeHtml(line)}</div>`;
+  }).join('');
+  if (state.follow) box.scrollTop = box.scrollHeight;
+}
+
+function updateMsgViewBtn() {
+  const btn = document.getElementById('msg-view-btn');
+  if (btn) btn.textContent = state.msgView === 'raw' ? '📄 梳理报文' : '🧾 原始报文';
+}
+
+function toggleMsgView() {
+  state.msgView = state.msgView === 'raw' ? 'pretty' : 'raw';
+  updateMsgViewBtn();
+  if (state.lastMsgs) renderMessages(state.lastMsgs, state.lastData || {});
+}
+
+function fmtLocal(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+}
+
+function changePageSize() {
+  state.pageSize = parseInt(document.getElementById('tm-page-size').value);
+  state.follow = true;
+  state.page = 1;
+  loadMessages();
+}
+
+function gotoPage(delta) {
+  const lastPage = Math.max(1, Math.ceil(state.total / state.pageSize));
+  state.follow = false;
+  state.page = Math.min(lastPage, Math.max(1, state.page + delta));
+  loadMessages();
+}
+
+// ==================== 导出 ====================
+function exportFmtById(id) {
+  return document.getElementById(id)?.value || 'txt';
+}
+function exportRun(format, style) {
+  if (!state.runId) return alert('请先选择一条测试记录');
+  const fmt = format || exportFmtById('exp-fmt');
+  const st = style || exportFmtById('exp-style');
+  location.href = `/api/test/runs/${state.runId}/export?format=${fmt}&style=${st}`;
+}
+function exportRunById(id, fmt) {
+  const st = exportFmtById('exp-style');
+  location.href = `/api/test/runs/${id}/export?format=${fmt}&style=${st}`;
+}
+function exportTrace(id) {
+  location.href = `/api/test/runs/${id}/trace?format=xlsx`;
+}
+function exportAll(format, style) {
+  const fmt = format || exportFmtById('exp-fmt');
+  const st = style || exportFmtById('exp-style');
+  if (!confirm(`导出全部测试记录（${fmt.toUpperCase()} / ${st === 'summary' ? '梳理' : '原文'}）？`)) return;
+  location.href = `/api/test/export-all?format=${fmt}&style=${st}`;
+}
+
+// ==================== 报文模板 / 变量替换 ====================
+const TIME_FIELDS = ['startSchedule', 'validFrom', 'validTo', 'expiryDate', 'retrieveDate', 'timestamp'];
+
+function isoOffset(ms) {
+  return new Date(Date.now() + ms).toISOString().slice(0, 19) + 'Z';
+}
+
+function readVars() {
+  const g = id => {
+    const el = document.getElementById(id);
+    return el ? el.value.trim() : '';
+  };
+  return {
+    connectorId:g('var-connectorId'), idTag: g('var-idTag'), parentIdTag: g('var-parentIdTag'),
+    reservationId: g('var-reservationId'), transactionId: g('var-transactionId'),};
+}
+
+// <NOW> / <NOW-10m> / <NOW+2h> / <CONNECTOR_ID> / <ID_TAG> …
+function substPlaceholders(text) {
+  if (!text) return '';
+  const unit = {s:1000, m: 60000, h: 3600000, d: 86400000};
+  const v = readVars();
+  return text
+    .replace(/<NOW([+-]\d+)([smhd])?>/g, (_, n, u) => isoOffset(parseInt(n) * unit[u || 's']))
+    .replace(/<NOW>/g, isoOffset(0))
+    .replace(/<CONNECTOR_ID>/g, v.connectorId !== '' ? v.connectorId:'1')
+    .replace(/<ID_TAG>/g, v.idTag || 'TAG0001')
+    .replace(/<PARENT_ID_TAG>/g, v.parentIdTag || 'GROUP01')
+    .replace(/<RESERVATION_ID>/g, v.reservationId || '1001')
+    .replace(/<TRANSACTION_ID>/g, v.transactionId || '12345');
+}
+
+function setMessageSource(text, resetVars) {
+  state.msgSource = text || '';
+  state.timeValues = detectTimeFields(state.msgSource);
+  renderVarPanel(resetVars);
+  renderMessage();
+}
+
+function detectTimeFields(text) {
+  const out = {};
+  let frame;
+  try { frame = JSON.parse(substPlaceholders(text)); } catch { return out; }
+  const walk = v => {
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (v && typeof v === 'object') {
+      for (const [k, val] of Object.entries(v)) {
+        if (TIME_FIELDS.includes(k) && typeof val === 'string') out[k] = val;
+        else walk(val);
+      }
+    }
+  };
+  walk(frame);
+  return out;
+}
+
+function renderVarPanel(resetVars) {
+  const box = document.getElementById('var-panel');
+  if (!box) return;
+  const keep = resetVars ? {} : readVars();
+  const times = Object.keys(state.timeValues);
+  box.innerHTML = `
+    <div class="var-row">
+      <span class="var-title">字段</span>
+      <label>连接器 <select id="var-connectorId" onchange="renderMessage()">
+        <option value="">不变</option><option value="0">0 整桩</option>
+        <option value="1">1 A 枪</option><option value="2">2 B 枪</option></select></label>
+      <label>idTag <input id="var-idTag" type="text" placeholder="不变" oninput="renderMessage()"></label>
+      <label>父标签 <input id="var-parentIdTag" type="text" placeholder="不变" oninput="renderMessage()"></label>
+      <label>预约ID <input id="var-reservationId" type="number" placeholder="不变" oninput="renderMessage()"></label>
+      <label>事务ID <input id="var-transactionId" type="number" placeholder="不变" oninput="renderMessage()"></label>
+    </div>
+    ${times.length ? `<div class="var-row">
+      <span class="var-title">时间(UTC)</span>
+      ${times.map(f => `<label>${f} <input type="text" id="var-time-${f}" value="${escapeHtml(state.timeValues[f])}"
+          onchange="state.timeValues['${f}']=this.value.trim();renderMessage()"></label>`).join('')}
+      <button class="btn btn-sm" onclick="refreshTimes()">按当前时间</button>
+    </div>` : ''}
+    <div class="var-row" style="color:var(--dim);font-size:11px;">
+      可用占位符：&lt;NOW&gt; &lt;NOW-10m&gt; &lt;NOW+2h&gt; &lt;CONNECTOR_ID&gt; &lt;ID_TAG&gt; &lt;PARENT_ID_TAG&gt; &lt;RESERVATION_ID&gt; &lt;TRANSACTION_ID&gt;
+      ${state.uidOverride ? ' ｜ messageId 已更换' : ''}
+    </div>`;
+
+  const set = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && typeof val === 'string' && val !== '') el.value = val;
+  };
+  set('var-connectorId', keep.connectorId);
+  set('var-idTag', keep.idTag);
+  set('var-parentIdTag', keep.parentIdTag);
+  set('var-reservationId', keep.reservationId);
+  set('var-transactionId', keep.transactionId);
+}
+
+function refreshTimes() {
+  const defaults = {
+    startSchedule:isoOffset(-10 * 60000), validFrom: isoOffset(-86400000),
+    validTo: isoOffset(30 * 86400000), expiryDate: isoOffset(3600000),
+    retrieveDate: isoOffset(5 * 60000), timestamp: isoOffset(0),};
+  for (const k of Object.keys(state.timeValues)) {
+    if (defaults[k]) state.timeValues[k] = defaults[k];
+  }
+  renderVarPanel();
+  renderMessage();
+}
+
+// 只替换报文中“已存在”的字段，不会给缺字段用例补字段
+function applyFieldValues(text) {
+  let frame;
+  try { frame = JSON.parse(text); } catch { return text; }
+  const v = readVars();
+  const walk = obj => {
+    if (Array.isArray(obj)) { obj.forEach(walk); return; }
+    if (!obj || typeof obj !== 'object') return;
+    for (const [k, val] of Object.entries(obj)) {
+      if (k === 'connectorId' && v.connectorId !== '') obj[k] = parseInt(v.connectorId, 10);
+      else if (k === 'idTag' && v.idTag) obj[k] = v.idTag;
+      else if (k === 'parentIdTag' && v.parentIdTag) obj[k] = v.parentIdTag;
+      else if (k === 'reservationId' && v.reservationId !== '') obj[k] = parseInt(v.reservationId, 10);
+      else if (k === 'transactionId' && v.transactionId !== '') obj[k] = parseInt(v.transactionId, 10);
+      else if (TIME_FIELDS.includes(k) && state.timeValues[k]) obj[k] = state.timeValues[k];
+      else walk(val);
+    }
+  };
+  walk(frame);
+  if (Array.isArray(frame) && frame[0] === 2 && state.uidOverride) frame[1] = state.uidOverride;
+  return JSON.stringify(frame);
+}
+
+function renderMessage() {
+  const el = document.getElementById('case-msg');
+  if (!el) return;
+  el.value = applyFieldValues(substPlaceholders(state.msgSource));
+}
+
+function newUid() {
+  const text = document.getElementById('case-msg').value;
+  try { JSON.parse(text); } catch { return alert('当前报文不是合法 JSON，无法更换 messageId'); }
+  state.uidOverride = 'ui-' + Date.now().toString(36) + '-' + Math.random().toString(16).slice(2, 8);
+  renderMessage();
+}
+
+// ==================== 报文模板 ====================
+async function loadTemplates() {
+  const data = await fetch('/api/test/templates').then(r => r.json()).catch(() => ({}));
+  state.templates = data.templates || [];
+  fillTemplateSelect();
+}
+
+function fillTemplateSelect() {
+  const sel = document.getElementById('tpl-select');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">报文模板…</option>' +
+    state.templates.map((t, i) => `<option value="${i}">${escapeHtml(t.name)}</option>`).join('');
+}
+
+function useTemplate() {
+  const sel = document.getElementById('tpl-select');
+  if (!sel || sel.value === '') return;
+  const t = state.templates[parseInt(sel.value)];
+  if (!t) return;
+  state.uidOverride = null;
+  setMessageSource(t.message || '', true);
+  sel.value = '';
+}
+
+function copyCaseMessage() {
+  const el = document.getElementById('case-msg');
+  el.select();
+  document.execCommand('copy');
+}
+
+// 发送一帧：放行字段缺失/多余/类型/取值/JSON 语法问题
+async function postFrame(text) {
+  const m = text.match(/\[\s*2\s*,\s*"[^"]*"\s*,\s*"([^"]+)"/);
+  if (!m) throw new Error('无法从报文中识别 action（需形如 [2,"id","Action",{...}]）');
+  if (!state.cpId) throw new Error('请先选择充电桩');
+  const resp = await fetch(`/api/charge-points/${encodeURIComponent(state.cpId)}/send-custom?action=${encodeURIComponent(m[1])}`, {
+    method:'POST', headers:{'Content-Type': 'application/json'},
+    body:JSON.stringify({payload:text, allow_extra: true, allow_missing: true,
+                          allow_type_change: true, allow_invalid_value: true, allow_json_error: true})
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(JSON.stringify(data.detail || data));
+  return data.status || 'sent';
+}
+
+// ==================== 视图切换 / 历史记录 ====================
+function switchView(v) {
+  state.view = v;
+  document.getElementById('view-run').style.display = v === 'run' ? '' : 'none';
+  document.getElementById('view-history').style.display = v === 'history' ? '' : 'none';
+  document.getElementById('view-tab-run').classList.toggle('active', v === 'run');
+  document.getElementById('view-tab-history').classList.toggle('active', v === 'history');
+  if (v === 'history') loadHistory();
+}
+
+async function loadHistory() {
+  const [runsData, importsData] = await Promise.all([
+    fetch('/api/test/runs?limit=2000').then(r => r.json()),
+    fetch('/api/test/imports').then(r => r.json()).catch(() => ({imports:[]})),
+  ]);
+  state.allRuns = runsData.runs || [];
+  state.imports = importsData.imports || [];
+
+  // 用例筛选（保留当前选择）
+  const sel = document.getElementById('hist-case');
+  const keep = sel.value;
+  const seen = new Map();
+  for (const r of state.allRuns) seen.set(r.case_id, r.case_name || '');
+  sel.innerHTML = '<option value="">全部用例</option>' +
+    [...seen.keys()].sort().map(id => `<option value="${escapeHtml(id)}">${escapeHtml(id)} ${escapeHtml(seen.get(id))}</option>`).join('');
+  sel.value = keep;
+
+  // 充电桩筛选（保留当前选择）
+  const cpSel = document.getElementById('hist-cp');
+  const keepCp = cpSel.value;
+  const cps = [...new Set(state.allRuns.map(r => r.charge_box_id).filter(Boolean))].sort();
+  cpSel.innerHTML = '<option value="">全部充电桩</option>' +
+    cps.map(cp => `<option value="${escapeHtml(cp)}">${escapeHtml(cp)}</option>`).join('');
+  cpSel.value = cps.includes(keepCp) ? keepCp:'';
+
+  // 设备档案筛选（保留当前选择）：区分“严格规范”与“带厂商白名单”的批次
+  const profSel = document.getElementById('hist-profile');
+  const keepProf = profSel.value;
+  const profs = [...new Set(state.allRuns.map(r => r.profile).filter(Boolean))].sort();
+  profSel.innerHTML = '<option value="">全部档案</option>' +
+    profs.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+  profSel.value = profs.includes(keepProf) ? keepProf : '';
+
+  renderHistory();
+  renderImports();
+}
+
+function fmtDateTime(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function fmtSize(n) {
+  if (!n) return '0 B';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+function renderHistory() {
+  const cp = document.getElementById('hist-cp').value;
+  const prof = document.getElementById('hist-profile').value;
+  const caseId = document.getElementById('hist-case').value;
+  const status = document.getElementById('hist-status').value;
+  const key = document.getElementById('hist-search').value.trim().toLowerCase();
+  const stText = {passed:'通过', failed: '未通过', unfinished: '未完成', running: '进行中', interrupted: '中断'};
+  const base = state.allRuns.filter(r =>
+    (!cp || r.charge_box_id === cp) && (!prof || r.profile === prof));
+
+  // 统计跟随充电桩筛选
+  const count = {passed:0, failed: 0, unfinished: 0, running: 0, interrupted: 0};
+  for (const r of base) count[r.status] = (count[r.status] || 0) + 1;
+  document.getElementById('hist-total').textContent = base.length;
+  document.getElementById('hist-passed').textContent = count.passed;
+  document.getElementById('hist-failed').textContent = count.failed;
+  document.getElementById('hist-unfinished').textContent =
+    count.unfinished + count.running + count.interrupted;
+
+  const rows = base.filter(r =>
+    (!caseId || r.case_id === caseId) &&
+    (!status || r.status === status) &&
+    (!key || (r.charge_box_id || '').toLowerCase().includes(key) || (r.name || '').includes(key)));
+  const body = document.getElementById('hist-body');
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="7" class="empty">没有符合条件的测试记录</td></tr>';
+    return;
+  }
+  body.innerHTML = rows.map(r => `
+    <tr>
+      <td><span class="run-dot ${r.status}"></span>${escapeHtml(r.name)}</td>
+      <td><span class="cid" style="font-family:Consolas,monospace;font-weight:600;color:var(--accent);">${escapeHtml(r.case_id)}</span>
+          <div style="font-size:12px;color:var(--dim);">${escapeHtml(r.case_name || '')}</div>
+          ${r.profile ? `<div style="font-size:11px;color:var(--muted);" title="设备档案">档案 ${escapeHtml(r.profile)}</div>` : ''}</td>
+      <td>${escapeHtml(r.charge_box_id || '-')}</td>
+      <td>${stText[r.status] || r.status}</td>
+      <td>${r.message_count}</td>
+      <td style="font-size:12px;color:var(--muted);">${fmtDateTime(r.started_at)}<br>${fmtDateTime(r.ended_at)}</td>
+      <td><div class="hist-actions">
+        <button class="btn btn-sm" data-cid="${escapeHtml(r.case_id)}" data-rid="${r.id}"
+          onclick="openRun(this.dataset.cid, Number(this.dataset.rid))">查看</button>
+        <button class="btn btn-sm" onclick="exportRunById(${r.id}, 'txt')">TXT</button>
+        <button class="btn btn-sm" onclick="exportRunById(${r.id}, 'csv')">CSV</button>
+        <button class="btn btn-sm" onclick="exportRunById(${r.id}, 'xlsx')">Excel</button>
+        <button class="btn btn-sm" onclick="exportTrace(${r.id})" title="执行事件 + 报文">Trace</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteRun(${r.id})">删除</button>
+      </div></td>
+    </tr>`).join('');
+}
+
+function renderImports() {
+  const body = document.getElementById('imports-body');
+  if (!state.imports.length) {
+    body.innerHTML = '<tr><td colspan="6" class="empty">还没有导入过用例文件</td></tr>';
+    return;
+  }
+  body.innerHTML = state.imports.map(f => `
+    <tr>
+      <td>${escapeHtml(f.filename)}</td>
+      <td>${f.case_count}</td>
+      <td>${f.template_count}</td>
+      <td>${fmtSize(f.size)}</td>
+      <td style="font-size:12px;color:var(--muted);">${fmtDateTime(f.imported_at)}</td>
+      <td><button class="btn btn-sm" onclick="location.href='/api/test/imports/${f.id}/download'">下载</button></td>
+    </tr>`).join('');
+}
+
+async function openRun(caseId, runId) {
+  switchView('run');
+  await selectCase(caseId);
+  await selectRun(runId);
+}
+
+async function deleteRun(runId) {
+  if (!confirm('删除这条测试记录（含所有报文）？不可恢复。')) return;
+  const resp = await fetch(`/api/test/runs/${runId}`, {method:'DELETE'});
+  if (!resp.ok) {
+    const data = await resp.json().catch(() => ({}));
+    return alert('删除失败：' + (data.detail || resp.status));
+  }
+  await loadHistory();
+  if (state.runId === runId) {
+    state.runId = null;
+    state.run = null;
+    await loadRuns();
+  }
+}
+
+// ==================== 导入 ====================
+document.getElementById('tm-file').addEventListener('change', async function () {
+  const file = this.files[0];
+  if (!file) return;
+  const buf = await file.arrayBuffer();
+  const resp = await fetch(`/api/test/cases/import?filename=${encodeURIComponent(file.name)}`, {
+    method:'POST', body: buf});
+  const data = await resp.json().catch(() => ({}));
+  this.value = '';
+  if (!resp.ok) return alert('导入失败：' + (data.detail || resp.status));
+  let msg = `导入完成：用例新增 ${data.added} 条、更新 ${data.updated} 条` +
+    (data.templates_added || data.templates_updated
+      ? `；报文模板新增 ${data.templates_added} 条、更新 ${data.templates_updated} 条` : '');
+  if ((data.warnings || []).length) msg += '\n\n需要注意：\n' + data.warnings.join('\n');
+  alert(msg);
+  await loadCases();
+  await loadTemplates();
+});
+</script>
+{% endblock %}

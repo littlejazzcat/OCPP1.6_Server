@@ -1,0 +1,31 @@
+﻿■ 执行 trace  SCP-24 服务器主动下发 Heartbeat 应被应答
+记录 20261125233133  状态：未通过
+判定来源：server  已完成步骤：2
+
+== 执行事件 ==
+[001] step 1  step_start  {"msg_seq_before": 0}  2026-11-26T05:31:33.764114+00:00
+[002] step 1  step_result  {"state": "done", "ok": true}  2026-11-26T05:31:35.279942+00:00
+[003] step 2  step_start  {"msg_seq_before": 2}  2026-11-26T05:31:35.279942+00:00
+[004] step 2  step_result  {"state": "done", "ok": true}  2026-11-26T05:31:36.805294+00:00
+[005] step 3  step_start  {"msg_seq_before": 4}  2026-11-26T05:31:36.805294+00:00
+[006] step 3  timeout  {"source": "conf", "policy": "fail", "elapsed_ms": 10000.0}  2026-11-26T05:31:56.815428+00:00
+[007] step 3  step_result  {"state": "failed", "ok": false, "reason": "等待应答超时"}  2026-11-26T05:31:56.815428+00:00
+[008] step 4  step_start  {"msg_seq_before": 5}  2026-11-26T05:31:56.815428+00:00
+[009] step 4  step_result  {"state": "done", "ok": true}  2026-11-26T05:31:57.187944+00:00
+[010] step 0  run_result  {"aborted": false, "reason": "", "failedCount": 1}  2026-11-26T05:31:57.187944+00:00
+[011] step 0  server_verdict  {"status": "failed", "failures": [{"step": 3, "reason": "没有收到该请求的应答（CALLRESULT/CALLERROR）", "stage": "assert"}], "notes": []}  2026-11-26T05:31:57.238180+00:00
+
+== 报文 ==
+
+记录 20261125233133  状态：未通过  充电桩：629745028883  报文：7 条
+开始：2026-11-25T23:31:33.757762
+结束：2026-11-25T23:31:57.232700
+备注：服务端复核：failed；失败步骤 3(没有收到该请求的应答（CALLRESULT/CALLERROR）)
+----------------------------------------------------------------
+[001] 2026-11-25 23:31:34.783  [629745028883]  ▶  [2,"P-CLN-PROF","ClearChargingProfile",{}]
+[002] 2026-11-25 23:31:35.218  [629745028883]  ◀  [3,"P-CLN-PROF",{"status":"Unknown"}]
+[003] 2026-11-25 23:31:36.295  [629745028883]  ▶  [2,"P-CLR","ClearChargingProfile",{}]
+[004] 2026-11-25 23:31:36.742  [629745028883]  ◀  [3,"P-CLR",{"status":"Unknown"}]
+[005] 2026-11-25 23:31:46.799  [629745028883]  ▶  [2,"SCP-24-1","Heartbeat",{}]
+[006] 2026-11-25 23:31:56.815  [629745028883]  ▶  [2,"SCP-24-2","GetCompositeSchedule",{"connectorId":1,"duration":600,"chargingRateUnit":"W"}]
+[007] 2026-11-25 23:31:57.162  [629745028883]  ◀  [3,"SCP-24-2",{"status":"Accepted","connectorId":1,"scheduleStart":"2026-11-26T05:31:56Z","chargingSchedule":{"duration":600,"startSchedule":"2026-11-26T05:31:56Z","chargingRateUnit":"W","chargingSchedulePeriod":[{"startPeriod":0,"limit":120000.0}]}}]

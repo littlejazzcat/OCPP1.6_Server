@@ -1,18 +1,16 @@
 """WebSocket 服务器：接受充电桩连接"""
 
 import asyncio
-import base64
-import http
 import logging
 import ssl
-import sys
-import time
-from pathlib import Path
+from urllib.parse import unquote
 
 import websockets
 
 from config import settings
 from .charge_point import ChargePointHandler
+from .charge_point_v201 import ChargePointV201Handler
+from .protocol import version_of
 
 logger = logging.getLogger("ocpp_server")
 
@@ -20,96 +18,52 @@ logger = logging.getLogger("ocpp_server")
 connections: dict[str, ChargePointHandler] = {}
 # 连接序号，用于竞态判断
 _conn_seq: dict[str, int] = {}
+# 最后一次协商到的协议版本（断开后仍保留，界面/后台还能按对的版本列命令）
+_last_version: dict[str, str] = {}
+
+MAX_ID_LEN = 128
 
 
-def _app_root() -> Path:
-    """证书相对路径的基准目录：打包后取 exe 所在目录，源码运行取项目根目录"""
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parent.parent
-
-
-def _resolve_path(value: str) -> Path:
-    p = Path(value)
-    return p if p.is_absolute() else _app_root() / p
-
-
-def _ws_credentials() -> dict[str, str]:
-    """OCPP_WS_BASIC_AUTH="CP001:pwd,CP002:pwd" 解析；为空则不启用鉴权"""
-    raw = (settings.ws_basic_auth or "").strip()
-    creds: dict[str, str] = {}
-    if raw:
-        for part in raw.split(","):
-            if ":" in part:
-                user, _, pwd = part.partition(":")
-                creds[user.strip()] = pwd.strip()
-    return creds
-
-
-async def _ws_process_request(connection, request):
-    """握手前校验：子协议必须是 ocpp1.6；配置了鉴权时校验 Basic Auth"""
-    protos = [p.strip() for p in (request.headers.get("Sec-WebSocket-Protocol") or "").split(",") if p.strip()]
-    if "ocpp1.6" not in protos:
-        logger.warning("[WS] 拒绝握手：子协议不合法（%s）", protos or "未提供")
-        return connection.respond(http.HTTPStatus.BAD_REQUEST,
-                                  "WebSocket subprotocol must include ocpp1.6\n")
-
-    creds = _ws_credentials()
-    if creds:
-        identity = request.path.strip("/")
-        auth = request.headers.get("Authorization", "")
-        ok = False
-        if auth.startswith("Basic "):
-            try:
-                user, _, pwd = base64.b64decode(auth[6:]).decode("utf-8").partition(":")
-                ok = creds.get(user) == pwd
-            except Exception:
-                ok = False
-        if not ok:
-            logger.warning("[WS] 拒绝握手：%s 认证失败", identity)
-            return connection.respond(http.HTTPStatus.UNAUTHORIZED, "Unauthorized\n")
+def charge_point_id_problem(charge_point_id: str) -> str | None:
+    """桩号合法性：作为连接表的主键，不能为空、不能带路径分隔符/控制字符"""
+    if not charge_point_id:
+        return "充电桩编号为空（URL 路径应为 /{charge_box_id}）"
+    if len(charge_point_id) > MAX_ID_LEN:
+        return f"充电桩编号超过 {MAX_ID_LEN} 字符"
+    if any(c in charge_point_id for c in "/\\") or any(ord(c) < 32 for c in charge_point_id):
+        return "充电桩编号含非法字符"
     return None
 
 
-def _disconnect_context(charge_point_id: str) -> tuple[str, str]:
-    """断链时采集上下文：最后一条下发报文 / 正在跑的用例"""
-    last_out = "-"
+async def _close_superseded(old: ChargePointHandler):
+    """后台关闭被接管的旧连接（半死连接要等满 close_timeout，不能占着前台）"""
     try:
-        from . import message_bus
-        for m in reversed(list(message_bus._message_history)):
-            if m.charge_box_id == charge_point_id and m.direction == "OUT":
-                last_out = f"{m.action} @ {m.timestamp}"
-                break
+        await old._connection.close(code=1012, reason="superseded by new connection")
     except Exception:
         pass
-
-    active_case = ""
-    try:
-        from . import test_runner
-        st = test_runner.get_batch_state(charge_point_id)
-        if st.get("running") and st.get("current"):
-            active_case = st["current"]
-    except Exception:
-        pass
-    return last_out, active_case
 
 
 async def on_connect(connection: websockets.ServerConnection):
     """每个充电桩连接的处理入口"""
-    charge_point_id = connection.request.path.strip("/")
+    charge_point_id = unquote(connection.request.path).strip("/")
+
+    problem = charge_point_id_problem(charge_point_id)
+    if problem:
+        logger.warning(f"[-] 拒绝连接：{problem}")
+        await connection.close(code=1008, reason=problem[:120])
+        return
+    allowed = settings.ocpp_subprotocols or ["ocpp1.6"]
+    if connection.subprotocol not in allowed:
+        reason = (f"缺少 WebSocket 子协议，需要 {' 或 '.join(allowed)}"
+                  if connection.subprotocol is None
+                  else f"子协议 {connection.subprotocol} 不受支持（支持：{', '.join(allowed)}）")
+        logger.warning(f"[-] 拒绝连接 [{charge_point_id}]：{reason}")
+        await connection.close(code=1002, reason=reason[:120])
+        return
 
     # 分配连接序号
     seq = _conn_seq.get(charge_point_id, 0) + 1
     _conn_seq[charge_point_id] = seq
-
-    # 同一 identity 只保留最新连接（Monta 的 session 替换语义）
-    stale = connections.get(charge_point_id)
-    if stale is not None:
-        try:
-            await stale._connection.close(code=1000, reason="replaced by new connection")
-            logger.info("[~] 旧连接被新连接替换: %s", charge_point_id)
-        except Exception:
-            pass
 
     logger.info(f"[+] Charge point connected: {charge_point_id} (#{seq})")
 
@@ -120,106 +74,89 @@ async def on_connect(connection: websockets.ServerConnection):
         await cp_set_online(db, charge_point_id, True)
         await db.commit()
 
-    handler = ChargePointHandler(charge_point_id, connection)
+    version = version_of(connection.subprotocol)
+    _last_version[charge_point_id] = version
+    handler_cls = ChargePointV201Handler if version.startswith("2.") else ChargePointHandler
+    handler = handler_cls(charge_point_id, connection)
     handler._conn_seq = seq
+    logger.info(f"[+] {charge_point_id} 协议版本 {version}（子协议 {connection.subprotocol}）")
+
+    # 同桩号重连：立刻由新连接接管。旧连接打上 superseded 标记后不再处理/应答报文，
+    # 关闭握手放到后台做——旧连接如果是半死的（4G 掉线、对端没回 close 帧），
+    # 前台 await close() 会卡满 close_timeout(5s)，新连接这 5 秒收不到任何应答，
+    # 桩超时后又重连，形成"连上就断"的循环。
+    old = connections.get(charge_point_id)
     connections[charge_point_id] = handler
-    connected_at = time.monotonic()
+    if old is not None:
+        logger.info(f"[~] Charge point {charge_point_id} reconnected (#{seq})，关闭旧连接")
+        old._superseded = True
+        asyncio.create_task(_close_superseded(old))
 
     try:
         await handler.start()
     except websockets.exceptions.ConnectionClosed as e:
-        seq_code = getattr(e, "code", None)
-        uptime = int(time.monotonic() - connected_at)
-        last_out, active_case = _disconnect_context(charge_point_id)
-        if seq_code == 1006:
-            # 无关闭帧 = 对端异常断开（设备重启/固件复位/断电/网络中断）
-            logger.warning(
-                f"[!] 桩异常断开 {charge_point_id} (#{seq}, code=1006 无关闭帧, 连接时长 {uptime}s)"
-                f" | 最后下发: {last_out} | 运行中用例: {active_case or '-'}"
-                f" — 常见原因：设备重启/固件崩溃复位/断电/网络中断"
-            )
-        else:
-            logger.info(
-                f"[-] Charge point disconnected: {charge_point_id} (#{seq}, code={seq_code}, 连接时长 {uptime}s)"
-                f" | 最后下发: {last_out} | 运行中用例: {active_case or '-'}"
-            )
+        reason = f"code={e.code}" if hasattr(e, 'code') else str(e)
+        logger.info(f"[-] Charge point disconnected: {charge_point_id} (#{seq}, {reason})")
     finally:
         if handler._conn_seq == _conn_seq.get(charge_point_id):
-            # 通知测试：桩已离线，批跑尽快停止
-            try:
-                from . import test_runner
-                test_runner.mark_offline(charge_point_id)
-            except Exception:
-                pass
             await handler.on_disconnect()
             connections.pop(charge_point_id, None)
         else:
             logger.info(f"[~] Charge point {charge_point_id} (#{seq}) already superseded, skip cleanup")
 
 
-async def _serve(host: str, port: int, ssl_ctx):
-    return await websockets.serve(
-        on_connect,
-        host,
-        port,
-        subprotocols=settings.ocpp_subprotocols,
-        process_request=_ws_process_request,
-        ping_interval=15,     # 对齐 Monta：15s 发一次 ping
-        ping_timeout=15,      # 对齐 Monta：15s 未收到 pong 断开
-        compression="deflate",  # permessage-deflate
-        max_size=None,        # 不限制帧大小
-        close_timeout=5,
-        ssl=ssl_ctx,
-    )
+def tls_enabled() -> bool:
+    return bool(settings.tls_cert and settings.tls_key)
+
+
+def build_ssl_context() -> ssl.SSLContext | None:
+    """按配置构建服务端 TLS 上下文；没配证书就返回 None（明文 ws）"""
+    if not tls_enabled():
+        return None
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(settings.tls_cert, settings.tls_key)
+    if settings.tls_client_ca:
+        # 双向 TLS：充电桩也必须出示由该 CA 签发的证书
+        ctx.load_verify_locations(settings.tls_client_ca)
+        ctx.verify_mode = ssl.CERT_REQUIRED
+    return ctx
 
 
 async def start_ws_server():
-    """启动 WebSocket 服务器：明文 ws(主端口) + 加密 wss(独立端口) 同进程共存"""
-    ssl_ctx = None
-    tls_mode = (settings.tls_mode or "auto").strip().lower()
-    tls_enabled = tls_mode not in ("0", "off", "false", "no", "disable", "disabled")
-    if tls_enabled:
-        try:
-            from .tls_cert import ensure_server_cert
-            cert_path = _resolve_path(settings.tls_cert)
-            key_path = _resolve_path(settings.tls_key)
-            sans = ensure_server_cert(cert_path, key_path)
-            logger.info("TLS SAN: %s", ", ".join(sans))
-            ssl_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            ssl_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-            ssl_ctx.load_cert_chain(str(cert_path), str(key_path))
-            # OCPP 1.6 Profile 2 的加密部分：只加密，不要求客户端证书
-            ssl_ctx.verify_mode = ssl.CERT_NONE
-        except Exception as e:
-            logger.error("TLS 初始化失败，仅提供明文 ws：%s", e)
-            ssl_ctx = None
-
-    servers = []
-    endpoints = []
-
-    # 明文主端口
-    servers.append(await _serve(settings.ws_host, settings.ws_port, None))
-    endpoints.append(f"ws://{settings.ws_host}:{settings.ws_port}")
-
-    # 加密端口：同一个进程、同一份连接池，方便新旧桩同时接入
-    tls_port = int(settings.ws_tls_port or 0)
-    if ssl_ctx is not None:
-        if tls_port and tls_port != settings.ws_port:
-            try:
-                servers.append(await _serve(settings.ws_host, tls_port, ssl_ctx))
-                endpoints.append(f"wss://{settings.ws_host}:{tls_port}")
-            except OSError as e:
-                logger.error(f"wss 端口 {tls_port} 启动失败（不影响明文 ws）：{e}")
-        else:
-            logger.warning("wss 端口未配置或与 ws 端口相同，仅提供明文 ws")
-
-    logger.info(f"WebSocket server started ✓ ({' + '.join(endpoints)})")
-    await asyncio.gather(*(s.wait_closed() for s in servers))
+    """启动 WebSocket 服务器（配了证书就是 wss）"""
+    scheme = "wss" if tls_enabled() else "ws"
+    logger.info(
+        f"WebSocket server starting on {settings.ws_host}:{settings.ws_port} "
+        f"({scheme}{', 双向 TLS' if settings.tls_client_ca else ''})"
+    )
+    server = await websockets.serve(
+        on_connect,
+        settings.ws_host,
+        settings.ws_port,
+        ssl=build_ssl_context(),
+        subprotocols=settings.ocpp_subprotocols,
+        # 0 = 不发 ping：手写的桩客户端可能把 ping 帧当成非法数据直接断链
+        ping_interval=(settings.ws_ping_interval or None),
+        ping_timeout=None,    # pong 超时不关连接
+        close_timeout=5,
+        # 默认 1 MiB 会把合法的 MeterValues 批量上报打成 1009 断连
+        max_size=max(1, int(getattr(settings, "ws_max_mb", 16))) * 1024 * 1024,
+        max_queue=32,
+    )
+    logger.info("WebSocket server started ✓")
+    await server.wait_closed()
 
 
 def get_connection(charge_box_id: str) -> ChargePointHandler | None:
     """获取充电桩连接（供 Web 层调用）"""
     return connections.get(charge_box_id)
+
+
+def get_version(charge_box_id: str) -> str | None:
+    """最后一次协商到的版本；离线也返回历史值"""
+    handler = connections.get(charge_box_id)
+    return handler.version if handler else _last_version.get(charge_box_id)
 
 
 def get_online_charge_points() -> list[str]:

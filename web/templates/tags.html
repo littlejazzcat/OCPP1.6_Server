@@ -23,10 +23,8 @@
         <td>{{ tag.expiry_date.strftime('%Y-%m-%d') if tag.expiry_date else '-' }}</td>
         <td>
           {% if tag.blocked %}
-          <span style="color:red">已禁用</span>
-          {% else %}
-          <span style="color:green">正常</span>
-          {% endif %}
+          <span style="color:var(--danger)">已禁用</span>{% else %}
+          <span style="color:var(--ok)">正常</span>{% endif %}
         </td>
         <td>
           <button class="btn btn-sm" onclick="toggleBlock('{{ tag.id_tag }}', {{ 'false' if tag.blocked else 'true' }})">
@@ -47,16 +45,16 @@
 async function addTag() {
   const id = document.getElementById("new_tag_id").value;
   if (!id) return;
-  await fetch(`/api/tags?id_tag=${id}`, {method: 'POST'});
+  await fetch(`/api/tags?id_tag=${id}`, {method:'POST'});
   location.reload();
 }
 async function toggleBlock(idTag, blocked) {
-  await fetch(`/api/tags/${idTag}/block?blocked=${blocked}`, {method: 'POST'});
+  await fetch(`/api/tags/${idTag}/block?blocked=${blocked}`, {method:'POST'});
   location.reload();
 }
 async function deleteTag(idTag) {
   if (!confirm(`确定删除标签 ${idTag}？`)) return;
-  await fetch(`/api/tags/${idTag}`, {method: 'DELETE'});
+  await fetch(`/api/tags/${idTag}`, {method:'DELETE'});
   location.reload();
 }
 </script>

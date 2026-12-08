@@ -1,0 +1,24 @@
+﻿■ 执行 trace  EFF-09 带时区偏移的时间串被拒
+记录 20261125214616  状态：未通过
+判定来源：server  已完成步骤：0
+
+== 执行事件 ==
+[001] step 4  step_result  {"state": "done", "ok": true}  2026-11-26T03:46:21.874138+00:00
+[002] step 0  run_result  {"aborted": false, "reason": "", "failedCount": 1}  2026-11-26T03:46:21.874138+00:00
+[003] step 0  server_verdict  {"status": "failed", "failures": [{"step": 3, "reason": "应答内容不符：收到 {\"status\": \"Accepted\"}，期望满足 {\"status\": \"Rejected\"}", "stage": "assert"}], "notes": []}  2026-11-26T03:46:21.899147+00:00
+
+== 报文 ==
+
+记录 20261125214616  状态：未通过  充电桩：629745028883  报文：8 条
+开始：2026-11-25T21:46:16.805757
+结束：2026-11-25T21:46:21.896000
+备注：服务端复核：failed；失败步骤 3(应答内容不符：收到 {"status": "Accepted"}，期望满足 {"status": "Rejected"})
+----------------------------------------------------------------
+[001] 2026-11-25 21:46:17.848  [629745028883]  ▶  [2,"P-CLN-PROF","ClearChargingProfile",{}]
+[002] 2026-11-25 21:46:18.199  [629745028883]  ◀  [3,"P-CLN-PROF",{"status":"Accepted"}]
+[003] 2026-11-25 21:46:19.244  [629745028883]  ▶  [2,"P-CLR","ClearChargingProfile",{}]
+[004] 2026-11-25 21:46:19.722  [629745028883]  ◀  [3,"P-CLR",{"status":"Unknown"}]
+[005] 2026-11-25 21:46:20.730  [629745028883]  ▶  [2,"EFF-09-1","SetChargingProfile",{"connectorId":1,"csChargingProfiles":{"chargingProfileId":101,"stackLevel":0,"chargingProfilePurpose":"TxDefaultProfile","chargingProfileKind":"Absolute","validFrom":"2026-12-01T08:00:00+08:00","validTo":"2026-12-26T03:46:20Z","chargingSchedule":{"duration":86400,"chargingSchedulePeriod":[{"startPeriod":0,"limit":10000}],"startSchedule":"2026-11-26T03:36:20Z","chargingRateUnit":"W"}}}]
+[006] 2026-11-25 21:46:21.235  [629745028883]  ◀  [3,"EFF-09-1",{"status":"Accepted"}]
+[007] 2026-11-25 21:46:21.236  [629745028883]  ▶  [2,"EFF-09-2","GetCompositeSchedule",{"connectorId":1,"duration":600,"chargingRateUnit":"W"}]
+[008] 2026-11-25 21:46:21.845  [629745028883]  ◀  [3,"EFF-09-2",{"status":"Accepted","connectorId":1,"scheduleStart":"2026-11-26T03:46:21Z","chargingSchedule":{"duration":600,"startSchedule":"2026-11-26T03:46:21Z","chargingRateUnit":"W","chargingSchedulePeriod":[{"startPeriod":0,"limit":120000.0}]}}]

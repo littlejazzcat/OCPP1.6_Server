@@ -7,8 +7,10 @@ from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader
 
 from .app import app
+from config import settings
 from models.database import async_session
 from services import cp_service, transaction_service, auth_service
+from ocpp_server.server import get_version
 
 # 直接使用 Jinja2 原生 Environment，不用 Starlette 的 Jinja2Templates 包装
 templates_dir = Path(__file__).parent / "templates"
@@ -45,9 +47,12 @@ async def charge_point_list(request: Request):
     async with async_session() as db:
         cps = await cp_service.list_all(db)
 
+    # 协商到的版本不在库里（是连接时定的），按桩号现查；从没连过的桩返回 None
+    versions = {cp.charge_box_id: get_version(cp.charge_box_id) for cp in cps}
     return render("charge_points.html", {
         "request": request,
         "charge_points": cps,
+        "versions": versions,
     })
 
 
@@ -66,6 +71,7 @@ async def charge_point_detail(request: Request, charge_box_id: str):
         "cp": cp,
         "connectors": connectors,
         "transactions": txs,
+        "protocol_version": get_version(cp.charge_box_id),
     })
 
 
@@ -90,6 +96,19 @@ async def tag_list(request: Request):
     return render("tags.html", {
         "request": request,
         "tags": tags,
+    })
+
+
+@app.get("/test-mode", response_class=HTMLResponse)
+async def test_mode(request: Request):
+    """测试模式：导入用例 → 按步骤指引测试 → 记录/导出报文"""
+    async with async_session() as db:
+        cps = await cp_service.list_all(db)
+
+    return render("test_mode.html", {
+        "request": request,
+        "charge_points": cps,
+        "hard_cap_seconds": settings.test_hard_cap_seconds,
     })
 
 
