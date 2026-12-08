@@ -416,12 +416,15 @@
           "payload": {
             "chargingProfilePurpose": "Foo"
           },
-          "expect": {},
+          "expect": {
+            "status": "Rejected"
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "记录 Rejected 或 Unknown 或 CallError",
+      "expectNote": "purpose=Foo 为枚举外值，应拒绝；兼容 CALLERROR",
       "basis": "枚举校验",
       "cleanup": [],
       "desc": "非法 purpose 字符串应被拒绝。 / Invalid purpose string must be rejected."

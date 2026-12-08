@@ -632,7 +632,7 @@
           "timeout": 10
         },
         {
-          "title": "limit=0（记录设备行为，收到应答即通过）",
+          "title": "limit=0（规范未明确，接受或拒绝均可）",
           "action": "SetChargingProfile",
           "payload": {
             "connectorId": 1,
@@ -654,12 +654,18 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "Accepted",
+              "Rejected"
+            ]
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "负值应拒绝；limit=0 规范未明确，收到应答即视为记录完成",
+      "expectNote": "limit 为负应拒绝；limit=0 规范未明确，接受或拒绝均可，CALLERROR 也接受",
       "basis": "§7.14 decimal",
       "cleanup": [
         {
@@ -719,12 +725,15 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": "Rejected"
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "规范未规定负 duration 的处理（§7.13 仅定义 duration 为秒数整数，schema 无最小值约束）；桩可拒绝、忽略或按 0 处理，本用例仅记录实际行为",
+      "expectNote": "负 duration 应拒绝；兼容 CALLERROR，不校验具体错误码，仅记录实际码并显示建议码",
       "basis": "§7.13（无负值规定）",
       "cleanup": [
         {
@@ -983,7 +992,7 @@
       ],
       "steps": [
         {
-          "title": "22 段曲线（拒绝/无应答均符合预期）",
+          "title": "22 段曲线（应拒绝）",
           "action": "SetChargingProfile",
           "payload": {
             "connectorId": 1,
@@ -1089,13 +1098,16 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": "Rejected"
+          },
           "timeout": 8,
-          "expectAny": true,
-          "allowTimeout": true
+          "allowTimeout": true,
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "KI-01：cJSON 内存池不足导致无应答；应记录为已知缺陷",
+      "expectNote": "超过 ChargingScheduleMaxPeriods 应拒绝；无应答或 CALLERROR 记录实际错误码（可暴露 KI-01）",
       "basis": "§3.13.5 ChargingScheduleMaxPeriods（对照 前置能力键）",
       "cleanup": [
         {
@@ -1234,12 +1246,18 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "Accepted",
+              "Rejected"
+            ]
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "规范：超出周期部分不应执行；记录设备是否拒收或静默截断",
+      "expectNote": "超出循环周期的段不应执行；接受（截断）或拒绝均可，CALLERROR 也接受",
       "basis": "§5.16 注",
       "cleanup": [
         {
@@ -1326,12 +1344,15 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": "Rejected"
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "OccurenceConstraintViolation"
         }
       ],
-      "expectNote": "非法枚举应拒绝；缺失必填记录设备行为（CallError/Rejected）",
+      "expectNote": "非法枚举应拒绝；缺必填单位应拒绝或返回 CALLERROR（不校验错误码）",
       "basis": "§7.12 / §7.13",
       "cleanup": [
         {
@@ -1545,15 +1566,14 @@
             }
           },
           "expect": {
-            "status": [
-              "Rejected",
-              "Accepted"
-            ]
+            "status": "Rejected"
           },
-          "timeout": 10
+          "timeout": 10,
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "规范：PointMax 仅允许 connectorId=0，应拒绝；记录实测",
+      "expectNote": "规范：PointMax 仅允许 connectorId=0，应拒绝；兼容 CALLERROR",
       "basis": "§3.13.1",
       "cleanup": [
         {
@@ -1590,6 +1610,65 @@
         }
       ],
       "steps": [
+        {
+          "title": "确认 A 限制侧",
+          "action": "Prompt",
+          "input": {
+            "message": "请确认该桩的 A 单位限制属于哪一侧：DC 侧（直流输出电流）还是 AC 侧（交流输入电流）？",
+            "fields": [
+              {
+                "name": "a_limit_side",
+                "label": "A 限制侧",
+                "type": "select",
+                "options": [
+                  {
+                    "value": "DC",
+                    "label": "DC 侧（直流输出电流限制）"
+                  },
+                  {
+                    "value": "AC",
+                    "label": "AC 侧（交流输入电流限制）"
+                  }
+                ]
+              }
+            ]
+          },
+          "neutral": true
+        },
+        {
+          "title": "AC 侧换算参数",
+          "action": "Prompt",
+          "showIf": {
+            "field": "a_limit_side",
+            "equals": "AC"
+          },
+          "input": {
+            "message": "AC 侧需要换算为 W：请输入相数和额定输入电压。",
+            "fields": [
+              {
+                "name": "ac_phases",
+                "label": "相数",
+                "type": "select",
+                "options": [
+                  {
+                    "value": "1",
+                    "label": "单相"
+                  },
+                  {
+                    "value": "3",
+                    "label": "三相"
+                  }
+                ]
+              },
+              {
+                "name": "ac_voltage",
+                "label": "额定输入电压 (V)",
+                "type": "number"
+              }
+            ]
+          },
+          "neutral": true
+        },
         {
           "title": "整桩 100A",
           "action": "SetChargingProfile",
@@ -1629,12 +1708,14 @@
             "chargingRateUnit": "W"
           },
           "expect": {
-            "status": "Accepted"
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": "<A2W:100>"
           },
-          "timeout": 10
+          "timeout": 10,
+          "expectTolerance": 0.02
         }
       ],
-      "expectNote": "A↔W 换算依赖额定电压与相数（缺省 3 相）",
+      "expectNote": "DC 侧：A 为直流输出电流，不做 AC 换算，仅核对 received W 曲线 status；AC 侧：单相 U×I、三相 √3×U×I 换算后按 ±2% 断言 limit",
       "basis": "§7.12",
       "cleanup": [
         {
@@ -1649,7 +1730,7 @@
           }
         }
       ],
-      "desc": "PointMax 以电流（A）为单位下发并核对换算。 / PointMax with unit A."
+      "desc": "PointMax 以 A 为单位下发；先确认 DC/AC 侧，AC 侧录入相数与额定输入电压用于换算。 / PointMax with unit A, with DC/AC confirmation."
     },
     {
       "id": "SCP-19",
@@ -1762,12 +1843,15 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": "Rejected"
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "记录设备是否拒绝或接受（规范建议按交易匹配）",
+      "expectNote": "transactionId 不匹配应拒绝；兼容 CALLERROR，不校验具体错误码",
       "basis": "§7.8 transactionId 语义",
       "cleanup": [
         {
@@ -2034,15 +2118,158 @@
           "payload": {
             "connectorId": 1
           },
-          "expect": {},
+          "expect": {
+            "status": "Rejected"
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "OccurenceConstraintViolation"
         }
       ],
-      "expectNote": "记录设备回 CallError 还是 Rejected",
+      "expectNote": "缺 csChargingProfiles 必填字段应拒绝；兼容 CALLERROR（OccurenceConstraintViolation）",
       "basis": "§6.43 必填",
       "cleanup": [],
       "desc": "缺 csChargingProfiles 字段应被拒绝。 / Missing csChargingProfiles rejected."
+    },
+    {
+      "id": "SCP-24",
+      "title": "TxDefault A on connector",
+      "priority": "P1",
+      "core": false,
+      "precondition": "基线A：空环境；已确认 A 限制侧",
+      "setup": [
+        {
+          "title": "清空",
+          "action": "ClearChargingProfile",
+          "payload": {},
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
+        }
+      ],
+      "steps": [
+        {
+          "title": "确认 A 限制侧",
+          "action": "Prompt",
+          "input": {
+            "message": "请确认该桩的 A 单位限制属于哪一侧：DC 侧（直流输出电流）还是 AC 侧（交流输入电流）？",
+            "fields": [
+              {
+                "name": "a_limit_side",
+                "label": "A 限制侧",
+                "type": "select",
+                "options": [
+                  {
+                    "value": "DC",
+                    "label": "DC 侧（直流输出电流限制）"
+                  },
+                  {
+                    "value": "AC",
+                    "label": "AC 侧（交流输入电流限制）"
+                  }
+                ]
+              }
+            ]
+          },
+          "neutral": true
+        },
+        {
+          "title": "AC 侧换算参数",
+          "action": "Prompt",
+          "showIf": {
+            "field": "a_limit_side",
+            "equals": "AC"
+          },
+          "input": {
+            "message": "AC 侧需要换算为 W：请输入相数和额定输入电压。",
+            "fields": [
+              {
+                "name": "ac_phases",
+                "label": "相数",
+                "type": "select",
+                "options": [
+                  {
+                    "value": "1",
+                    "label": "单相"
+                  },
+                  {
+                    "value": "3",
+                    "label": "三相"
+                  }
+                ]
+              },
+              {
+                "name": "ac_voltage",
+                "label": "额定输入电压 (V)",
+                "type": "number"
+              }
+            ]
+          },
+          "neutral": true
+        },
+        {
+          "title": "connector 1 TxDefault 100A",
+          "action": "SetChargingProfile",
+          "payload": {
+            "connectorId": 1,
+            "csChargingProfiles": {
+              "chargingProfileId": 121,
+              "stackLevel": 1,
+              "chargingProfilePurpose": "TxDefaultProfile",
+              "chargingProfileKind": "Absolute",
+              "chargingSchedule": {
+                "duration": 3600,
+                "startSchedule": "<NOW-10m>",
+                "chargingRateUnit": "A",
+                "chargingSchedulePeriod": [
+                  {
+                    "startPeriod": 0,
+                    "limit": 100
+                  }
+                ]
+              }
+            }
+          },
+          "expect": {
+            "status": "Accepted"
+          },
+          "timeout": 10
+        },
+        {
+          "title": "以 W 查询换算结果",
+          "action": "GetCompositeSchedule",
+          "payload": {
+            "connectorId": 1,
+            "duration": 600,
+            "chargingRateUnit": "W"
+          },
+          "expect": {
+            "status": "Accepted",
+            "chargingSchedule.chargingSchedulePeriod[0].limit": "<A2W:100>"
+          },
+          "timeout": 10,
+          "expectTolerance": 0.02
+        }
+      ],
+      "expectNote": "DC 侧：A 为直流输出电流，不做 AC 换算，仅核对 received W 曲线 status；AC 侧：单相 U×I、三相 √3×U×I 换算后按 ±2% 断言 limit",
+      "basis": "§7.12",
+      "cleanup": [
+        {
+          "title": "清空曲线",
+          "action": "ClearChargingProfile",
+          "payload": {},
+          "expect": {
+            "status": [
+              "Accepted",
+              "Unknown"
+            ]
+          }
+        }
+      ],
+      "desc": "对 connector 1 下发 A 单位 TxDefaultProfile；先确认 DC/AC 侧，AC 侧录入相数与额定输入电压用于换算。 / Connector-level A-unit profile with DC/AC confirmation."
     },
     {
       "id": "SCP-101",
@@ -2317,12 +2544,15 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": "Accepted"
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "DC 应忽略相数，不应报错",
+      "expectNote": "DC 桩应忽略 numberPhases 并接受；CALLERROR 仅记录",
       "basis": "§7.14",
       "cleanup": [
         {
@@ -2382,12 +2612,15 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": "Rejected"
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "规范要求最多一位小数；记录设备容错",
+      "expectNote": "limit 小数位过多应拒绝；兼容 CALLERROR，不校验具体错误码",
       "basis": "§7.14",
       "cleanup": [
         {
@@ -2504,12 +2737,18 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": [
+              "Accepted",
+              "Rejected"
+            ]
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "CSMS 侧违规（§5.16 要求交易曲线必带 transactionId）；记录设备是否接受",
+      "expectNote": "TxProfile 缺 transactionId 属 CSMS 侧违规；接受或拒绝均可，CALLERROR 也接受",
       "basis": "§5.16 前注",
       "cleanup": [],
       "confirmPrecondition": true,
@@ -2549,7 +2788,8 @@
           "expect": {
             "status": "Rejected"
           },
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
       "expectNote": "未知枪号应拒绝",
@@ -2936,7 +3176,8 @@
               "Rejected"
             ]
           },
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "NotSupported"
         }
       ],
       "expectNote": "按录入的允许单位自动选一个非法单位下发：W 不在列表则发 W，A 不在列表则发 A；应回 NotSupported/Rejected（§7.11）；A/W 均允许时用例不适用（跳过）",

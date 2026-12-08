@@ -633,7 +633,8 @@
           "expect": {
             "status": "Rejected"
           },
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
       "expectNote": "duration 必须 >0",
@@ -660,7 +661,8 @@
           "expect": {
             "status": "Rejected"
           },
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
       "expectNote": "未知枪号应拒绝",
@@ -684,12 +686,15 @@
             "duration": 600,
             "chargingRateUnit": "kW"
           },
-          "expect": {},
+          "expect": {
+            "status": "Rejected"
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "枚举外应拒绝，记录实测",
+      "expectNote": "chargingRateUnit=kW 为枚举外值，应拒绝；兼容 CALLERROR",
       "basis": "§7.12",
       "cleanup": [],
       "desc": "以 kW 为单位请求，验证功率换算正确。 / Verifies kW rate-unit conversion."

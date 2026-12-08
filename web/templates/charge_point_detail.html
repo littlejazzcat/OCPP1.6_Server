@@ -2054,8 +2054,16 @@ function openInputModal(ctx) {
     <div class="test-prompt-title">✎ ${escHtml(titlePrefix + (ctx.title || '实桩数据录入'))}</div>
     <div class="test-prompt-msg">${escHtml(ctx.message || '请根据桩上实际显示录入数据')}</div>
     <div class="test-prompt-fields">
-      ${fields.map(f => `<label>${escHtml(f.label || f.name)}</label>
-        <input id="input-f-${escHtml(f.name)}" type="${f.type === 'number' ? 'number' : 'text'}">`).join('')}
+      ${fields.map(f => {
+        const fid = `input-f-${escHtml(f.name)}`;
+        const label = `<label>${escHtml(f.label || f.name)}</label>`;
+        if (f.type === 'select') {
+          const opts = (f.options || []).map(o =>
+            `<option value="${escHtml(o.value)}">${escHtml(o.label || o.value)}</option>`).join('');
+          return label + `<select id="${fid}"><option value="">请选择</option>${opts}</select>`;
+        }
+        return label + `<input id="${fid}" type="${f.type === 'number' ? 'number' : 'text'}">`;
+      }).join('')}
     </div>
     <div class="test-prompt-actions">
       ${fields.length ? '<button class="btn btn-sm" onclick="closeInputModal()">取消</button>' : ''}

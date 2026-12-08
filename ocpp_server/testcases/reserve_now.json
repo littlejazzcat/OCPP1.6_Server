@@ -115,7 +115,8 @@
             "reservationId": 1002
           },
           "expectCallError": true,
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "OccurenceConstraintViolation"
         }
       ],
       "expectNote": "必填缺失应回 CallError（OccurenceConstraintViolation）",
@@ -141,7 +142,8 @@
             "reservationId": 1003
           },
           "expectCallError": true,
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "OccurenceConstraintViolation"
         }
       ],
       "expectNote": "必填缺失应回 CallError",
@@ -167,7 +169,8 @@
             "reservationId": 1004
           },
           "expectCallError": true,
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "OccurenceConstraintViolation"
         }
       ],
       "expectNote": "必填缺失应回 CallError",
@@ -193,7 +196,8 @@
             "idTag": "TAG0001"
           },
           "expectCallError": true,
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "OccurenceConstraintViolation"
         }
       ],
       "expectNote": "必填缺失应回 CallError",
@@ -220,7 +224,8 @@
             "reservationId": 1006
           },
           "expectCallError": true,
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "TypeConstraintViolation"
         }
       ],
       "expectNote": "类型错误应回 CallError",
@@ -247,7 +252,8 @@
             "reservationId": 1007
           },
           "expectCallError": true,
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "FormationViolation"
         }
       ],
       "expectNote": "非 ISO 8601 应回 CallError",
@@ -303,7 +309,8 @@
             "reservationId": 1009
           },
           "expectCallError": true,
-          "timeout": 10
+          "timeout": 10,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
       "expectNote": "CiString20 超长应回 CallError",

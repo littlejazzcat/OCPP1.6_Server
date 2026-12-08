@@ -289,7 +289,7 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 .test-prompt-msg { font-size: 12px; color: #8a6d3b; margin-bottom: 8px; }
 .test-prompt-fields { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .test-prompt-fields label { font-size: 12px; color: #555; }
-.test-prompt-fields input {
+.test-prompt-fields input, .test-prompt-fields select {
   padding: 5px 8px; font-size: 12px; border: 1px solid #ddd; border-radius: 4px; width: 180px;
 }
 .test-prompt-actions { margin-top: 8px; display: flex; gap: 8px; justify-content: flex-end; }

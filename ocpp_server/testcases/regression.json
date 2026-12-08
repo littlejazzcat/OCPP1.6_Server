@@ -605,12 +605,15 @@
               }
             }
           },
-          "expect": {},
+          "expect": {
+            "status": "Rejected"
+          },
           "timeout": 10,
-          "expectAny": true
+          "allowCallError": true,
+          "suggestedErrorCode": "PropertyConstraintViolation"
         }
       ],
-      "expectNote": "规范要求 MUST 为 TxProfile；记录设备忽略/拒绝行为",
+      "expectNote": "RemoteStart 携带非 TxProfile 曲线违规，应拒绝；兼容 CALLERROR",
       "basis": "§5.16.2",
       "cleanup": [],
       "confirmPrecondition": true,

@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -279,7 +280,46 @@ def _match_payload(payload, match: dict) -> bool:
     return True
 
 
-def _check_expect(spec: dict, resp) -> tuple[bool, str]:
+_A2W_RE = re.compile(r"^<A2W:([0-9]+(?:\.[0-9]+)?)>$")
+_SKIP = object()
+_MISSING = object()
+
+
+def _resolve_expected(want, spec: dict, handler, case_id: str):
+    """解析 expect 中的动态期望值
+
+    支持 <A2W:100>：把 100A 按录入的 AC 相数/额定电压换算成 W。
+    - DC 侧：直接跳过该断言（不换算）
+    - AC 侧：单相 U×I，三相 √3×U×I；缺参数时判定失败
+    """
+    if not isinstance(want, str):
+        return want
+    m = _A2W_RE.fullmatch(want)
+    if not m:
+        return want
+    inputs = _case_inputs.get((handler.id, case_id), {}) if handler is not None else {}
+    side = str(inputs.get("a_limit_side", "")).strip().upper()
+    if side != "AC":
+        return _SKIP
+    try:
+        phases = int(float(inputs.get("ac_phases")))
+        voltage = float(inputs.get("ac_voltage"))
+        amps = float(m.group(1))
+    except (TypeError, ValueError):
+        return _MISSING
+    if phases == 1:
+        return amps * voltage
+    if phases == 3:
+        return math.sqrt(3) * amps * voltage
+    return _MISSING
+
+
+def _suggested_code(spec: dict) -> str:
+    code = str((spec or {}).get("suggestedErrorCode") or "").strip()
+    return f"；建议错误码：{code}" if code else ""
+
+
+def _check_expect(spec: dict, resp, handler=None, case_id: str = "") -> tuple[bool, str]:
     """比对期望：expect 键值对 / expectCallError"""
     is_error = isinstance(resp, CallError)
     if "expectCallError" in spec:
@@ -289,6 +329,7 @@ def _check_expect(spec: dict, resp) -> tuple[bool, str]:
             detail = f"CALLERROR {resp.error_code}: {resp.error_description}"
         else:
             detail = "CALLRESULT"
+        detail += _suggested_code(spec)
         return ok, detail if ok else f"期望{'CALLERROR' if want else 'CALLRESULT'}，实际{detail}"
 
     expect = spec.get("expect") or {}
@@ -298,22 +339,38 @@ def _check_expect(spec: dict, resp) -> tuple[bool, str]:
             return True, f"收到应答（CALLERROR {resp.error_code}）"
         return True, "收到应答"
     if is_error:
+        if spec.get("allowCallError"):
+            # 允许桩用 CALLERROR 拒绝；不校验具体错误码，只记录实际值并给出建议
+            return True, f"CALLERROR {resp.error_code}: {resp.error_description}{_suggested_code(spec)}"
         if not expect:
-            return True, f"CALLERROR {resp.error_code}"
-        return False, f"期望 {expect}，实际 CALLERROR {resp.error_code}: {resp.error_description}"
+            return True, f"CALLERROR {resp.error_code}{_suggested_code(spec)}"
+        return False, (f"期望 {expect}，实际 CALLERROR {resp.error_code}: "
+                       f"{resp.error_description}{_suggested_code(spec)}")
 
     actual = resp.payload or {}
     if not expect:
         return True, "收到应答"
+    notes = []
     for key, want in expect.items():
         got = resolve_path(actual, key)
+        resolved = _resolve_expected(want, spec, handler, case_id)
+        if resolved is _SKIP:
+            notes.append(f"{key} 为 DC 侧，不做 AC 换算")
+            continue
+        if resolved is _MISSING:
+            return False, f"{key} 需要 AC 相数与额定电压，当前未录入"
+        if isinstance(resolved, float) and isinstance(got, (int, float)):
+            tol = float(spec.get("expectTolerance", 0) or 0)
+            if abs(float(got) - resolved) > abs(resolved) * tol:
+                return False, f"{key} 期望 {resolved:.2f}±{tol * 100:g}%，实际 {got!r}"
+            continue
         if isinstance(want, list):
             # 列表 = 任一匹配（如清空曲线：Accepted 或 Unknown 均合法）
             if got not in want:
                 return False, f"{key} 期望 {'/'.join(map(str, want))} 之一，实际 {got!r}"
-        elif got != want:
-            return False, f"{key} 期望 {want!r}，实际 {got!r}"
-    return True, "应答匹配"
+        elif got != resolved:
+            return False, f"{key} 期望 {resolved!r}，实际 {got!r}"
+    return True, "应答匹配" + (f"（{'；'.join(notes)}）" if notes else "")
 
 
 async def _eval_window_assertions(handler, spec: dict, start_seq: int) -> list[dict]:
@@ -440,6 +497,10 @@ def submit_input(charge_box_id: str, case_id: str, step_index: int, values: dict
         return {"ok": True, "mode": "batch"}
 
     # 手动模式：根据用例定义评估录入值
+    case_key = (charge_box_id, case_id)
+    merged = dict(_case_inputs.get(case_key, {}))
+    merged.update(values or {})
+    _case_inputs[case_key] = merged
     spec = {}
     case = get_case(case_id)
     if case:
@@ -503,6 +564,20 @@ async def _exec_action(handler, case_id: str, spec: dict, step_index: int = 0, w
 
     # Prompt：实桩数据录入 / 操作提示
     if action == "Prompt":
+        # 条件录入：showIf.field 的值不满足 equals 时，本步骤不适用，直接跳过
+        cond = spec.get("showIf") or {}
+        if cond:
+            prev = _case_inputs.get((handler.id, case_id), {})
+            field = cond.get("field", "")
+            actual = str(prev.get(field, "")).strip()
+            allowed = cond.get("equals")
+            if not isinstance(allowed, list):
+                allowed = [allowed]
+            allowed = [str(x) for x in allowed]
+            if actual not in allowed:
+                return {"action": "Prompt", "ok": None, "neutral": True, "skipped": True,
+                        "detail": f"不适用（{field}={actual or '未录入'}），跳过"}
+
         icfg = spec.get("input") or {}
         if "fields" in icfg:
             fields = icfg.get("fields") or []   # 显式空列表 = 纯提示，无需录入
@@ -535,7 +610,10 @@ async def _exec_action(handler, case_id: str, spec: dict, step_index: int = 0, w
             _pending_inputs.pop(key, None)
             _pending_specs.pop(key, None)
         pretty = ", ".join(f"{k}={v}" for k, v in values.items())
-        _case_inputs[(handler.id, case_id)] = dict(values)
+        case_key = (handler.id, case_id)
+        merged = dict(_case_inputs.get(case_key, {}))
+        merged.update(values)
+        _case_inputs[case_key] = merged
         judged = _eval_prompt(spec, values)
         if judged:
             res = {"action": "Prompt", "ok": judged["ok"], "detail": judged["detail"],
@@ -633,7 +711,7 @@ async def _exec_action(handler, case_id: str, spec: dict, step_index: int = 0, w
         return {"action": action, "ok": False, "error": f"发送失败: {e}", "payload": payload}
 
     elapsed = int((datetime.now(timezone.utc) - started).total_seconds() * 1000)
-    expect_ok, detail = _check_expect(spec, resp)
+    expect_ok, detail = _check_expect(spec, resp, handler, case_id)
     if isinstance(resp, CallError):
         actual = {"callError": resp.error_code, "description": resp.error_description}
     else:
@@ -660,6 +738,7 @@ async def _exec_action(handler, case_id: str, spec: dict, step_index: int = 0, w
         "actual": actual,
         "expect": spec.get("expect"),
         "expectCallError": spec.get("expectCallError"),
+        "suggestedErrorCode": spec.get("suggestedErrorCode"),
         "assertions": assertions,
         "elapsedMs": elapsed,
     }
@@ -950,6 +1029,7 @@ async def _run_case(handler, case: dict, state: dict | None = None) -> dict:
     state 传入时维护 live 快照，供前端面板实时显示前置/步骤进度
     """
     cid = case["id"]
+    _case_inputs.pop((handler.id, cid), None)   # 每次执行重新采集录入值，避免上一轮残留影响 showIf
     started = _now_iso()
     start_seq = _current_seq()
 
