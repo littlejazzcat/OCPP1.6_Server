@@ -26,7 +26,7 @@ from models.schema import ChargePoint, Transaction, OcppTag, Connector, MeterVal
 from services import cp_service, auth_service, transaction_service
 from ocpp_server.server import get_connection, get_online_charge_points, get_version
 from ocpp_server.message_bus import get_history_page
-from ocpp_server import handler_config, message_config, netcheck
+from ocpp_server import handler_config, message_config, netcheck, test_runner
 from ocpp_server import protocol as ocpp_protocol
 
 REPO = "littlejazzcat/OCPP1.6_Server"
@@ -739,3 +739,131 @@ async def api_firewall_allow():
     """UAC 提权添加入站放行规则（阻塞直到用户确认或取消）"""
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, lambda: netcheck.add_allow_rule(_checked_ports()))
+
+
+# ---------- 测试用例执行 ----------
+
+def _require_online_cp(charge_box_id: str):
+    cp = get_connection(charge_box_id)
+    if not cp:
+        raise HTTPException(status_code=400, detail="充电桩不在线")
+    return cp
+
+
+@app.get("/api/testcases")
+async def api_testcases():
+    """内置测试用例列表（按模块分组）"""
+    return test_runner.list_modules()
+
+
+@app.get("/api/testcases/{case_id}")
+async def api_testcase_detail(case_id: str):
+    """单条用例详情（含 setup/steps/cleanup）"""
+    case = test_runner.get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="用例不存在")
+    return case
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/setup")
+async def api_test_setup(charge_box_id: str, body: dict = Body(...)):
+    """执行用例前置步骤（按顺序，任一失败即中止）"""
+    cp = _require_online_cp(charge_box_id)
+    case_id = body.get("caseId", "")
+    return await test_runner.run_setup(cp, case_id)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/step")
+async def api_test_step(charge_box_id: str, body: dict = Body(...)):
+    """执行单个测试步骤；body.async=true 时后台执行，返回 jobId"""
+    cp = _require_online_cp(charge_box_id)
+    case_id = body.get("caseId", "")
+    index = int(body.get("index", 0))
+    if body.get("async"):
+        return test_runner.start_step_job(cp, case_id, index)
+    return await test_runner.run_step(cp, case_id, index)
+
+
+@app.get("/api/charge-points/{charge_box_id}/test/job/{job_id}")
+async def api_test_job(charge_box_id: str, job_id: str):
+    """查询异步步骤任务结果"""
+    return test_runner.get_step_job(charge_box_id, job_id)
+
+
+@app.get("/api/charge-points/{charge_box_id}/test/result/{case_id}")
+async def api_test_case_result(charge_box_id: str, case_id: str):
+    """已执行用例的结果（用于切换用例后回显，直到清除测试结果）"""
+    result = test_runner.get_case_result(charge_box_id, case_id)
+    if not result:
+        raise HTTPException(status_code=404, detail="该用例暂无执行结果")
+    return result
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/cleanup")
+async def api_test_cleanup(charge_box_id: str, body: dict = Body(...)):
+    """执行用例清理步骤，恢复现场"""
+    cp = _require_online_cp(charge_box_id)
+    case_id = body.get("caseId", "")
+    return await test_runner.run_cleanup(cp, case_id)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/batch-start")
+async def api_test_batch_start(charge_box_id: str, body: dict = Body(...)):
+    """启动批量执行（选中的用例逐条跑 setup → steps → cleanup）"""
+    cp = _require_online_cp(charge_box_id)
+    case_ids = body.get("caseIds") or []
+    return await test_runner.start_batch(cp, case_ids)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/batch-pause")
+async def api_test_batch_pause(charge_box_id: str):
+    """暂停批量执行（当前用例完成后停止）"""
+    return test_runner.pause_batch(charge_box_id)
+
+
+@app.get("/api/charge-points/{charge_box_id}/test/batch-status")
+async def api_test_batch_status(charge_box_id: str):
+    """批量执行进度与各用例判定摘要"""
+    return test_runner.batch_status(charge_box_id)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/batch-clear")
+async def api_test_batch_clear(charge_box_id: str):
+    """清除批量结果"""
+    return test_runner.clear_batch(charge_box_id)
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/input")
+async def api_test_input(charge_box_id: str, body: dict = Body(...)):
+    """提交实桩录入数据（Prompt 步骤）"""
+    return test_runner.submit_input(
+        charge_box_id,
+        body.get("caseId", ""),
+        int(body.get("stepIndex", 0)),
+        body.get("values") or {},
+    )
+
+
+@app.post("/api/charge-points/{charge_box_id}/test/batch-confirm")
+async def api_test_batch_confirm(charge_box_id: str, body: dict = Body(...)):
+    """批跑运行到需确认用例时：确认继续 / 取消跳过"""
+    return test_runner.batch_confirm(
+        charge_box_id,
+        body.get("caseId", ""),
+        bool(body.get("ok")),
+    )
+
+
+@app.get("/api/charge-points/{charge_box_id}/test/export")
+async def api_test_export(charge_box_id: str):
+    """导出执行结果 Excel（每个用例一个 sheet）"""
+    data = test_runner.build_export(charge_box_id)
+    if not data:
+        raise HTTPException(status_code=400, detail="暂无可导出的测试结果")
+    content, filename = data
+    from urllib.parse import quote
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=ocpp_test_results.xlsx; filename*=UTF-8''{quote(filename)}"},
+    )
