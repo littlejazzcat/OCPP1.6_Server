@@ -217,6 +217,7 @@ dist/ocppv16_server/ocpp_server.exe
 
 ## 相关文档
 
+- `CONTRIBUTING.md`（提交规范与改动记录模板）
 - `readme/使用说明.md`
 - `readme/架构文档.md`
 - `readme/测试端介绍.md`
