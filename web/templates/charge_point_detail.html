@@ -829,6 +829,7 @@ function applyHandlerConfig() {
   if (editingHandler.configurable) params.set('status', editingHandler.status);
   params.set('behavior', editingHandler.behavior);
   params.set('delay', editingHandler.delay);
+  if (editingHandler.action === 'authorize') params.set('cert_status', editingHandler.certStatus || 'None');
   if (editingHandler.action === 'boot') params.set('interval', editingHandler.interval || 86400);
   fetch(`/api/handler-config/${editingHandler.action}?${params}`, { method: 'POST' });
   closeHandlerModal();
@@ -871,6 +872,7 @@ fetch('/api/handler-config')
         h.status = cfg.status || h.status;
         h.behavior = cfg.behavior || h.behavior;
         h.delay = cfg.delay || h.delay;
+        if (cfg.cert_status !== undefined) h.certStatus = cfg.cert_status;
         if (h.action === 'boot' && cfg.interval) {
           h.interval = cfg.interval;
           h.extra = `interval: ${cfg.interval}`;

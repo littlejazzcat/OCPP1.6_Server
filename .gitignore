@@ -1,6 +1,5 @@
 # PyInstaller
 dist/
-build/
 *.spec
 
 # Python
