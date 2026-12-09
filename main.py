@@ -27,6 +27,8 @@ from models.database import init_db
 from web.app import app
 from web.routes import *  # noqa
 from web.api import *     # noqa
+from web.test_mode_api import *  # noqa
+import web.mcp_api  # noqa: F401  挂载 /mcp（agent 接入）
 from web.sse import *     # noqa
 from ocpp_server.server import start_ws_server
 
@@ -97,7 +99,7 @@ async def _check_firewall_on_startup():
 
 async def main():
     logger.info("=" * 50)
-    logger.info(f"OCPP 1.6 CSMS Server v{VERSION}")
+    logger.info(f"OCPP CSMS Server {VERSION}")
     logger.info(f"  WS:        {settings.ws_host}:{settings.ws_port}")
     if settings.ws_tls_port and settings.ws_tls_port != settings.ws_port:
         logger.info(f"  WSS:       {settings.ws_host}:{settings.ws_tls_port}（与 ws 共存）")

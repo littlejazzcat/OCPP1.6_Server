@@ -24,6 +24,65 @@
     {% block content %}{% endblock %}
   </main>
 <script>
+function escapeHtml(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// ==================== 报文筛选（各页面共用） ====================
+function logTypeOf(m) {
+  if (m.msg_type === 4) return 'error';
+  if (m.msg_type === 3) return 'response';
+  if (m.msg_type === 2) return 'request';
+  const a = String(m.action || '');
+  if (a.includes('CALLERROR')) return 'error';
+  if (a.includes('CALLRESULT')) return 'response';
+  if (a.includes('CALL')) return 'request';
+  return 'other';
+}
+
+function payloadConnectorId(p) {
+  if (!p || typeof p !== 'object') return null;
+  const v = p.connectorId ?? p.connector_id;
+  return v === undefined ? null : v;
+}
+
+function payloadHasFault(p) {
+  if (!p || typeof p !== 'object') return false;
+  const err = p.errorCode ?? p.error_code;
+  return p.status === 'Faulted' || (p.status !== undefined && !!err && err !== 'NoError');
+}
+
+function payloadHasTag(p, tag) {
+  const target = String(tag).toLowerCase();
+  const keys = new Set(['idTag', 'id_tag', 'parentIdTag', 'parent_id_tag']);
+  const walk = v => {
+    if (v == null) return false;
+    if (Array.isArray(v)) return v.some(walk);
+    if (typeof v === 'object') {
+      for (const [k, val] of Object.entries(v)) {
+        if (keys.has(k) && String(val).toLowerCase() === target) return true;
+        if (walk(val)) return true;
+      }
+    }
+    return false;
+  };
+  return walk(p);
+}
+
+function msgMatchesFilters(m, f) {
+  if (f.type === 'alert') {
+    if (!payloadHasFault(m.payload)) return false;
+  } else if (f.type && logTypeOf(m) !== f.type) {
+    return false;
+  }
+  if (f.connector !== '' && f.connector != null) {
+    if (String(payloadConnectorId(m.payload)) !== String(f.connector)) return false;
+  }
+  if (f.tag && !payloadHasTag(m.payload, f.tag)) return false;
+  return true;
+}
+
 // 更新完成提示（重启后首次加载弹出）
 fetch('/api/update-notice')
   .then(r => r.json())

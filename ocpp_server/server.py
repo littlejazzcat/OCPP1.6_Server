@@ -13,6 +13,8 @@ import websockets
 
 from config import settings
 from .charge_point import ChargePointHandler
+from .charge_point_v201 import ChargePointV201Handler
+from .protocol import version_of
 
 logger = logging.getLogger("ocpp_server")
 
@@ -20,6 +22,8 @@ logger = logging.getLogger("ocpp_server")
 connections: dict[str, ChargePointHandler] = {}
 # 连接序号，用于竞态判断
 _conn_seq: dict[str, int] = {}
+# 最后一次协商到的协议版本（断开后保留，页面按版本显示命令）
+_last_version: dict[str, str] = {}
 
 
 def _app_root() -> Path:
@@ -47,12 +51,13 @@ def _ws_credentials() -> dict[str, str]:
 
 
 async def _ws_process_request(connection, request):
-    """握手前校验：子协议必须是 ocpp1.6；配置了鉴权时校验 Basic Auth"""
+    """握手前校验：子协议必须在允许列表内；配置了鉴权时校验 Basic Auth"""
     protos = [p.strip() for p in (request.headers.get("Sec-WebSocket-Protocol") or "").split(",") if p.strip()]
-    if "ocpp1.6" not in protos:
-        logger.warning("[WS] 拒绝握手：子协议不合法（%s）", protos or "未提供")
+    allowed = settings.ocpp_subprotocols or ["ocpp1.6"]
+    if not any(p in allowed for p in protos):
+        logger.warning("[WS] 拒绝握手：子协议不合法（%s），允许 %s", protos or "未提供", allowed)
         return connection.respond(http.HTTPStatus.BAD_REQUEST,
-                                  "WebSocket subprotocol must include ocpp1.6\n")
+                                  f"WebSocket subprotocol must include one of {', '.join(allowed)}\n")
 
     creds = _ws_credentials()
     if creds:
@@ -120,10 +125,20 @@ async def on_connect(connection: websockets.ServerConnection):
         await cp_set_online(db, charge_point_id, True)
         await db.commit()
 
-    handler = ChargePointHandler(charge_point_id, connection)
+    version = version_of(connection.subprotocol)
+    _last_version[charge_point_id] = version
+    if version == "1.6" and connection.subprotocol != "ocpp1.6":
+        logger.warning(
+            f"[!] {charge_point_id} 当前子协议为：{connection.subprotocol}，不符合规范要求"
+            f"（OCPP 1.6 子协议应为 ocpp1.6）"
+        )
+
+    handler_cls = ChargePointV201Handler if version.startswith("2.") else ChargePointHandler
+    handler = handler_cls(charge_point_id, connection)
     handler._conn_seq = seq
     connections[charge_point_id] = handler
     connected_at = time.monotonic()
+    logger.info(f"[+] {charge_point_id} 协议版本 {version}（子协议 {connection.subprotocol}）")
 
     try:
         await handler.start()
@@ -220,6 +235,11 @@ async def start_ws_server():
 def get_connection(charge_box_id: str) -> ChargePointHandler | None:
     """获取充电桩连接（供 Web 层调用）"""
     return connections.get(charge_box_id)
+
+
+def get_version(charge_box_id: str) -> str | None:
+    """该桩最后一次协商到的协议版本；从未连接过返回 None"""
+    return _last_version.get(charge_box_id)
 
 
 def get_online_charge_points() -> list[str]:

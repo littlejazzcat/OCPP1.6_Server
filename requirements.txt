@@ -11,3 +11,4 @@ pydantic-settings>=2.0
 httpx
 packaging
 openpyxl
+mcp>=2.0

@@ -19,8 +19,6 @@ __pycache__/
 tests/
 
 # 文档
-update/
-readme/*方案*.md
 需求/
 
 # 需求/issue
@@ -38,3 +36,6 @@ Thumbs.db
 
 # TLS 证书（自签测试用，含私钥，不入库）
 certs/
+
+# 测试模式导入文件
+data/

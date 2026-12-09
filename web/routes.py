@@ -7,8 +7,10 @@ from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader
 
 from .app import app
+from config import settings
 from models.database import async_session
 from services import cp_service, transaction_service, auth_service
+from ocpp_server.server import get_version
 
 # 直接使用 Jinja2 原生 Environment，不用 Starlette 的 Jinja2Templates 包装
 templates_dir = Path(__file__).parent / "templates"
@@ -48,6 +50,7 @@ async def charge_point_list(request: Request):
     return render("charge_points.html", {
         "request": request,
         "charge_points": cps,
+        "versions": {cp.charge_box_id: get_version(cp.charge_box_id) for cp in cps},
     })
 
 
@@ -66,6 +69,7 @@ async def charge_point_detail(request: Request, charge_box_id: str):
         "cp": cp,
         "connectors": connectors,
         "transactions": txs,
+        "protocol_version": get_version(cp.charge_box_id) or "1.6",
     })
 
 
@@ -90,6 +94,21 @@ async def tag_list(request: Request):
     return render("tags.html", {
         "request": request,
         "tags": tags,
+    })
+
+
+@app.get("/test-mode", response_class=HTMLResponse)
+async def test_mode(request: Request, embed: int = 0, cp: str = ""):
+    """测试模式：导入用例 -> 按步骤执行 -> 记录/导出（embed=1 用于桩详情内嵌）"""
+    async with async_session() as db:
+        cps = await cp_service.list_all(db)
+
+    return render("test_mode.html", {
+        "request": request,
+        "charge_points": cps,
+        "selected_cp": cp,
+        "embed": bool(embed),
+        "hard_cap_seconds": settings.test_hard_cap_seconds,
     })
 
 

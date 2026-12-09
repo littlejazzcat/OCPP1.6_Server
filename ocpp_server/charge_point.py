@@ -49,6 +49,11 @@ class ChargePointHandler(BaseChargePoint):
         self._pending_actions: dict[str, str] = {}
         self._last_violations: list[dict] = []
 
+    @property
+    def version(self) -> str:
+        """协商到的 OCPP 版本："1.6" 或 "2.0.1"""
+        return self._ocpp_version
+
     async def route_message(self, raw_msg):
         """覆写 route_message，捕获所有入站消息（包括 CALLRESULT）"""
         msg = json.loads(raw_msg) if isinstance(raw_msg, str) else raw_msg
@@ -242,11 +247,20 @@ class ChargePointHandler(BaseChargePoint):
             if cfg.behavior == "Drop":
                 return None
         async with async_session() as db:
-            await transaction_service.stop_transaction(db=db, transaction_id=transaction_id, meter_stop=meter_stop,
-                                                        end_timestamp=_safe_iso(timestamp), stop_reason=reason,
-                                                        violations=self._last_violations or None)
+            outcome = await transaction_service.stop_transaction(
+                db=db, transaction_id=transaction_id, meter_stop=meter_stop,
+                end_timestamp=_safe_iso(timestamp), stop_reason=reason,
+                violations=self._last_violations or None)
+            if outcome != "stopped":
+                # 乱序/重试：不报错给桩（协议只要求受理），但要在报文流里留下可观测记录
+                publish(OcppMessage(charge_box_id=self.id, direction="IN",
+                                    action=f"StopTransaction ⚠{outcome}",
+                                    payload={"transaction_id": transaction_id,
+                                             "meter_stop": meter_stop}))
+                logger.warning(f"[{self.id}] StopTransaction 未能落库：{outcome} "
+                               f"(transactionId={transaction_id})")
             tx = await transaction_service.get_by_transaction_id(db, transaction_id)
-            if tx and self._charge_point_db_id:
+            if outcome == "stopped" and tx and self._charge_point_db_id:
                 await cp_service.update_connector_status(db, self._charge_point_db_id, tx.connector_id, "Available")
             await db.commit()
         return await self._reply_configured("StopTransaction", call_result.StopTransaction, {}, call_unique_id)
@@ -256,13 +270,24 @@ class ChargePointHandler(BaseChargePoint):
         transaction_id = kwargs.get("transaction_id")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="MeterValues (CALL)",
                             payload={"connector_id": connector_id, **kwargs, "meter_value": meter_value}))
+        skipped = 0
         async with async_session() as db:
             for sample in meter_value or []:
                 if not isinstance(sample, dict):
                     continue
-                await transaction_service.add_meter_value(db=db, transaction_id=transaction_id or 0,
-                                                           connector_id=connector_id, timestamp=_safe_iso(sample.get("timestamp")), value=sample)
+                stored = await transaction_service.add_meter_value(
+                    db=db, transaction_id=transaction_id or 0, connector_id=connector_id,
+                    timestamp=_safe_iso(sample.get("timestamp")), value=sample)
+                if not stored:
+                    skipped += 1
             await db.commit()
+        if skipped:
+            publish(OcppMessage(charge_box_id=self.id, direction="IN",
+                                action=f"MeterValues ⚠{skipped} 条采样未入库",
+                                payload={"transaction_id": transaction_id,
+                                         "connector_id": connector_id}))
+            logger.warning(f"[{self.id}] MeterValues: {skipped} 条采样指向未知交易 "
+                           f"transactionId={transaction_id}，未入库")
         return await self._reply_configured("MeterValues", call_result.MeterValues, {}, call_unique_id)
 
     @on(Action.status_notification)
@@ -493,6 +518,10 @@ class ChargePointHandler(BaseChargePoint):
         logger.info(f"[{self.id}] Raw send: {raw_data[:200]}")
         publish(OcppMessage(charge_box_id=self.id, direction="OUT", action="Raw Send", payload={"data": raw_data[:500]}))
         await self._connection.send(raw_data)
+
+    async def send_custom_message(self, action: str, payload: dict):
+        """下发经格式校验的自定义 CALL（payload 为 wire camelCase）"""
+        return await self._raw_call(action, payload)
 
     async def send_data_transfer(self, vendor_id: str, message_id: str = None, data: str = None):
         """下发 DataTransfer 消息"""

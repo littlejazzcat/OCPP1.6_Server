@@ -103,6 +103,18 @@ input, select { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; f
 /* 报文日志 */
 .msg-toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: #fafafa; border-bottom: 1px solid #eee; }
 .page-info-text { font-size: 12px; color: #888; min-width: 80px; text-align: center; }
+.log-filter-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 6px 12px; margin-bottom: 8px;
+  background: #f5f7fa; border: 1px solid #e0e0e0; border-radius: 6px;
+  font-size: 12px; color: #666;
+}
+.log-filter-bar input, .log-filter-bar select {
+  padding: 3px 6px; border: 1px solid #ddd; border-radius: 4px; font-size: 12px;
+}
+.log-filter-bar input[type="text"] { width: 120px; }
+.filter-count { color: #999; }
+
 .log-container { flex: 1; overflow-y: auto; background: #1a1a2e; padding: 8px 12px; font-family: 'Consolas','Courier New',monospace; font-size: 13px; line-height: 1.65; }
 .msg-status { display: none; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12px; border-left: 3px solid #34a853; background: #f0f9f1; color: #1e7e34; }
 .msg-status.err { border-left-color: #ea4335; background: #fdecea; color: #b3261e; }

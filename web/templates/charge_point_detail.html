@@ -8,7 +8,7 @@
     <span class="conn-dot {% if cp.online %}online{% else %}offline{% endif %}" id="conn-dot"></span>
     <strong>{{ cp.charge_box_id }}</strong>
     <span class="conn-status {% if cp.online %}online{% else %}offline{% endif %}" id="conn-status">{{ 'Connected' if cp.online else 'Disconnected' }}</span>
-    <span class="conn-meta">OCPP 1.6</span>
+    <span class="conn-meta">{{ protocol_version }}</span>
   </div>
   <div class="conn-device">
     <span>{{ cp.vendor or 'Unknown' }} {{ cp.model or '' }}</span>
@@ -32,6 +32,7 @@
       <button class="tab-btn" data-tab="handlers">⚙ Handlers</button>
       <button class="tab-btn" data-tab="config">🔧 Configuration</button>
       <button class="tab-btn" data-tab="testing">🧪 Testing</button>
+      <button class="tab-btn" data-tab="test-mode">🧪 Test Mode</button>
       <button class="tab-btn" data-tab="messages">✉ Messages</button>
       <span class="tab-extra" id="tab-extra"></span>
     </div>
@@ -56,9 +57,28 @@
         </select>
         <button class="btn btn-sm" id="pause-btn" onclick="togglePause()">⏸ 暂停</button>
         <button class="btn btn-sm" id="theme-btn" onclick="toggleLogTheme()">🌙 暗色</button>
+        <button class="btn btn-sm" id="rawmode-btn" onclick="toggleRawMode()">🧾 原始报文</button>
         <button class="btn btn-sm" onclick="exportLog()" title="导出为文本">⬇ 导出</button>
         <button class="btn btn-sm" onclick="exportRawLog()" title="导出原始 JSON 报文">📋 原始导出</button>
         <button class="btn btn-sm btn-danger" onclick="clearLog()" title="清除当前充电桩报文">🗑 清除</button>
+      </div>
+      <div class="log-filter-bar">
+        <span>筛选：</span>
+        <label>连接器
+          <select id="filter-connector" onchange="applyLogFilters()"><option value="">全部</option></select>
+        </label>
+        <label>类型
+          <select id="filter-type" onchange="applyLogFilters()">
+            <option value="">全部</option>
+            <option value="request">请求</option>
+            <option value="response">回复</option>
+            <option value="error">错误</option>
+            <option value="alert">告警</option>
+          </select>
+        </label>
+        <label>标签 <input type="text" id="filter-tag" placeholder="idTag" oninput="applyLogFilters()"></label>
+        <button class="btn btn-sm" onclick="resetLogFilters()">清除筛选</button>
+        <span id="filter-count" class="filter-count"></span>
       </div>
       <div id="msg-status" class="msg-status" style="display:none;"></div>
       <div id="message-log" class="log-container light">
@@ -165,6 +185,13 @@
       </div>
     </div>
 
+    <!-- Test Mode 标签页：v2 测试体系（嵌入） -->
+    <div class="tab-content" id="tab-test-mode">
+      <iframe id="test-mode-frame"
+              data-src="/test-mode?embed=1&amp;cp={{ cp.charge_box_id }}"
+              style="width:100%;height:calc(100vh - 210px);min-height:620px;border:0;background:#fff;"></iframe>
+    </div>
+
     <!-- Messages 标签页：下行报文构成编辑 -->
     <div class="tab-content" id="tab-messages">
       <div class="handler-toolbar">
@@ -188,6 +215,7 @@
     <div class="cmd-header">Commands</div>
     <input type="text" id="cmd-search" class="cmd-search" placeholder="Search commands..." oninput="filterCommands()">
     
+    <div id="cmd-groups-16">
     <div class="cmd-group" data-group="transaction">
       <div class="cmd-group-title">Transaction Control</div>
       <button class="cmd-btn" onclick="sendCmd('remote-start')">▶ Remote Start Transaction</button>
@@ -244,6 +272,10 @@
       <button class="cmd-btn" onclick="sendCmd('data-transfer')">📤 Send DataTransfer</button>
       <button class="cmd-btn" onclick="sendCmd('raw-send')">✏ Raw Message</button>
     </div>
+    </div><!-- /cmd-groups-16 -->
+
+    <!-- 2.0.1 命令组：按协商版本渲染 -->
+    <div id="cmd-groups-201" style="display:none;"></div>
 
     <!-- Handler 配置弹窗 -->
     <div id="handler-modal" class="cmd-modal" style="display:none;">
@@ -337,23 +369,112 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
-    // Testing 页隐藏右侧命令栏（页面较宽，避免拥挤）
+    // Test Mode 采用 iframe 懒加载，首次打开时才初始化 v2 测试页
+    if (btn.dataset.tab === 'test-mode') {
+      const frame = document.getElementById('test-mode-frame');
+      if (frame && !frame.src) frame.src = frame.dataset.src;
+    }
+    // Testing / Test Mode 页隐藏右侧命令栏（页面较宽，避免拥挤）
     const sidebar = document.querySelector('.cmd-sidebar');
-    if (sidebar) sidebar.style.display = btn.dataset.tab === 'testing' ? 'none' : '';
+    if (sidebar) sidebar.style.display = (btn.dataset.tab === 'testing' || btn.dataset.tab === 'test-mode') ? 'none' : '';
   });
 });
 
 // ========== 报文分页 ==========
 const CP_ID = "{{ cp.charge_box_id }}";
+
+// 按协商到的版本切换命令栏：2.0.1 使用服务端 action 列表
+let V201 = null;
+fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/protocol`).then(r => r.json()).then(p => {
+  V201 = p;
+  if (String(p.version).startsWith("2.")) {
+    const old = document.getElementById("cmd-groups-16");
+    if (old) old.style.display = "none";
+    const box = document.getElementById("cmd-groups-201");
+    if (box) {
+      box.style.display = "";
+      renderV201Commands(p);
+    }
+  } else {
+    const box = document.getElementById("cmd-groups-201");
+    if (box) box.style.display = "none";
+  }
+}).catch(() => {});
+
+function renderV201Commands(p) {
+  const box = document.getElementById("cmd-groups-201");
+  if (!box) return;
+  box.innerHTML = (p.groups || []).map(g =>
+    `<div class="cmd-group" data-group="v201-${escapeAttr(g.name)}">
+       <div class="cmd-group-title">${escapeAttr(g.name)}</div>` +
+    (g.actions || []).map(a =>
+      `<button class="cmd-btn" onclick="sendCmd('v201:${escapeAttr(a)}')">• ${escapeAttr(a)}</button>`).join("") +
+    `</div>`).join("");
+}
 let PAGE_SIZE = 40;
 let allMessages = [];
 let currentOffset = 0;
 let paused = false;
 let autoScroll = true;
+let rawMode = false;
 
 const msgLog = document.getElementById("message-log");
 const pageInfo = document.getElementById("page-info");
 const pageNum = document.getElementById("page-num");
+
+function toggleRawMode() {
+  rawMode = !rawMode;
+  const btn = document.getElementById("rawmode-btn");
+  if (btn) {
+    btn.textContent = rawMode ? "🧾 处理后报文" : "🧾 原始报文";
+    btn.classList.toggle("active", rawMode);
+  }
+  renderPage();
+}
+
+function currentLogFilters() {
+  return {
+    connector: document.getElementById("filter-connector")?.value.trim() || "",
+    type: document.getElementById("filter-type")?.value || "",
+    tag: document.getElementById("filter-tag")?.value.trim() || "",
+  };
+}
+
+function visibleMessages() {
+  const f = currentLogFilters();
+  return allMessages.filter(m => msgMatchesFilters(m, f));
+}
+
+function applyLogFilters() {
+  currentOffset = 0;
+  autoScroll = true;
+  renderPage();
+}
+
+function resetLogFilters() {
+  ["filter-connector", "filter-tag", "filter-type"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  applyLogFilters();
+}
+
+let _connectorOptionKey = "";
+function refreshConnectorOptions() {
+  const sel = document.getElementById("filter-connector");
+  if (!sel) return;
+  const ids = [...new Set(allMessages
+    .map(m => payloadConnectorId(m.payload))
+    .filter(v => v !== null && v !== undefined))]
+    .sort((a, b) => Number(a) - Number(b));
+  const key = ids.join(",");
+  if (key === _connectorOptionKey) return;
+  _connectorOptionKey = key;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">全部</option>' +
+    ids.map(id => `<option value="${escapeHtml(String(id))}">${escapeHtml(String(id))}</option>`).join("");
+  sel.value = ids.map(String).includes(cur) ? cur : "";
+}
 
 fetchMessages(0, 1000);
 
@@ -389,10 +510,12 @@ function fetchMessages(offset, limit) {
 
 function renderPage() {
   const keepScroll = msgLog.scrollTop;
-  const total = allMessages.length;
+  refreshConnectorOptions();
+  const visible = visibleMessages();
+  const total = visible.length;
   const start = Math.max(0, total - currentOffset - PAGE_SIZE);
   const end = total - currentOffset;
-  const page = allMessages.slice(start, end)
+  const page = visible.slice(start, end)
     .sort((a, b) => {
       if (a.timestamp !== b.timestamp) return b.timestamp.localeCompare(a.timestamp);
       return (a.msg_type || 0) - (b.msg_type || 0);
@@ -409,11 +532,17 @@ function renderPage() {
         : String(m.payload || '');
       const div = document.createElement("div");
       div.className = `log-line ${colorClass}`;
-      div.innerHTML = `<span class="log-ts">${m.timestamp}</span> <span class="log-cp">[${m.charge_box_id}]</span> <strong>${dir}</strong> ${m.action} <span class="log-payload">${payloadStr}</span>`;
+      const body = (rawMode && m.raw)
+        ? escapeHtml(m.raw)
+        : `${escapeHtml(m.action)} <span class="log-payload">${escapeHtml(payloadStr)}</span>`;
+      div.innerHTML = `<span class="log-ts">${escapeHtml(m.timestamp)}</span> <span class="log-cp">[${escapeHtml(m.charge_box_id)}]</span> <strong>${dir}</strong> ${body}`;
       msgLog.appendChild(div);
     });
   }
-  updatePager();
+  const f = currentLogFilters();
+  const fc = document.getElementById("filter-count");
+  if (fc) fc.textContent = (f.connector || f.type || f.tag) ? `已筛选 ${total} 条` : "";
+  updatePager(total);
   // 保持滚动位置（顶部=最新）：重建后不把视图扯走
   msgLog.scrollTop = Math.min(keepScroll, Math.max(0, msgLog.scrollHeight - msgLog.clientHeight));
 }
@@ -431,8 +560,8 @@ function showMsgStatus(ok, text) {
   if (ok) msgStatusTimer = setTimeout(() => { el.style.display = 'none'; }, 3000);
 }
 
-function updatePager() {
-  const total = allMessages.length;
+function updatePager(total) {
+  if (total === undefined) total = visibleMessages().length;
   const ps = PAGE_SIZE;
   const p = total === 0 ? 1 : Math.floor(currentOffset / ps) + 1;
   const totalPages = Math.max(1, Math.ceil(total / ps));
@@ -447,7 +576,7 @@ function updatePager() {
 }
 
 function goPage(dir) {
-  const total = allMessages.length;
+  const total = visibleMessages().length;
   const ps = PAGE_SIZE;
   if (dir === 'first') { currentOffset = 0; autoScroll = true; }
   else if (dir === 'last') { currentOffset = Math.max(0, total - ps); autoScroll = false; }
@@ -754,9 +883,112 @@ fetch('/api/handler-config')
 // ========== 命令发送 ==========
 let pendingCmd = null;
 
+function v201FlagsHtml() {
+  return `
+    <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:#666;cursor:pointer;">
+      <input type="checkbox" id="modal-custom-allow-extra"> 允许自定义字段（放行额外字段）
+    </label>
+    <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:#666;cursor:pointer;">
+      <input type="checkbox" id="modal-custom-allow-missing"> 允许缺字段
+    </label>
+    <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:#666;cursor:pointer;">
+      <input type="checkbox" id="modal-custom-allow-type"> 允许改类型
+    </label>
+    <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:#666;cursor:pointer;">
+      <input type="checkbox" id="modal-custom-allow-invalid"> 允许内容不符
+    </label>
+    <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:#666;cursor:pointer;">
+      <input type="checkbox" id="modal-custom-allow-json"> 允许 JSON 语法错误（原样发送）
+    </label>`;
+}
+
+function v201CustomFlags() {
+  return {
+    allow_extra: !!document.getElementById('modal-custom-allow-extra')?.checked,
+    allow_missing: !!document.getElementById('modal-custom-allow-missing')?.checked,
+    allow_type_change: !!document.getElementById('modal-custom-allow-type')?.checked,
+    allow_invalid_value: !!document.getElementById('modal-custom-allow-invalid')?.checked,
+    allow_json_error: !!document.getElementById('modal-custom-allow-json')?.checked,
+  };
+}
+
+async function validateV201Custom(action) {
+  const text = (document.getElementById('modal-custom-msg')?.value || '').trim();
+  const resultEl = document.getElementById('modal-custom-result');
+  const errorsEl = document.getElementById('modal-custom-errors');
+  if (!text) {
+    resultEl.textContent = '请先填写 payload';
+    resultEl.style.color = '#e53935';
+    errorsEl.innerHTML = '';
+    return;
+  }
+  resultEl.textContent = '校验中...';
+  resultEl.style.color = '#888';
+  errorsEl.innerHTML = '';
+  const flags = v201CustomFlags();
+  let data;
+  try {
+    const resp = await fetch(`/api/message-config/${encodeURIComponent(action)}/validate?version=${encodeURIComponent((V201 && V201.version) || '2.0.1')}`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({payload: text, ...flags}),
+    });
+    data = await resp.json();
+    if (!resp.ok) {
+      resultEl.textContent = '校验请求失败';
+      resultEl.style.color = '#e53935';
+      errorsEl.innerHTML = `<div style="color:#e53935;">${escapeAttr(JSON.stringify(data.detail || data))}</div>`;
+      return;
+    }
+  } catch (e) {
+    resultEl.textContent = '校验失败：无法连接服务';
+    resultEl.style.color = '#e53935';
+    return;
+  }
+  if (data.ok) {
+    resultEl.textContent = '格式正确';
+    resultEl.style.color = '#2e7d32';
+    const warns = (data.warnings || []).map(w =>
+      `<div style="color:#b26a00;">· ${escapeAttr(w.field)}：${escapeAttr(w.message)}</div>`).join('');
+    errorsEl.innerHTML = warns +
+      `<div style="color:#888;margin-top:6px;">规范化后的 payload：</div>` +
+      `<pre style="margin:4px 0;padding:8px;background:#f5f7fa;border-radius:4px;white-space:pre-wrap;font-size:11px;">${escapeAttr(JSON.stringify(data.payload, null, 2))}</pre>`;
+  } else {
+    const errs = data.errors || [];
+    resultEl.textContent = `${errs.length} 处与格式不符`;
+    resultEl.style.color = '#e53935';
+    errorsEl.innerHTML = errs.map(e => {
+      const val = e.value != null && e.value !== '' ? `（当前值：${escapeAttr(String(e.value))}）` : '';
+      const exp = e.expected ? `（${escapeAttr(e.expected)}）` : '';
+      return `<div style="color:#c62828;">· <b>${escapeAttr(e.field)}</b>：${escapeAttr(e.message)}${exp}${val}</div>`;
+    }).join('');
+  }
+}
+
 function sendCmd(cmd, extraParams = {}) {
   if (!CP_ID) return alert("No charge point selected");
   pendingCmd = { cmd, extraParams };
+
+  // 2.0.1：按协议动作列表下发自定义 CALL
+  if (cmd.startsWith('v201:')) {
+    const action = cmd.slice(5);
+    const sample = (V201 && V201.samples && V201.samples[action]) || {};
+    const prefill = JSON.stringify(sample, null, 2);
+    document.getElementById("cmd-modal-title").textContent = action;
+    document.getElementById("cmd-modal-body").innerHTML = `
+      <div style="font-size:12px;color:#888;margin-bottom:6px;">OCPP ${escapeAttr((V201 && V201.version) || '2.0.1')} · ${escapeAttr(action)}</div>
+      <label>payload (JSON):</label>
+      <textarea id="modal-custom-msg" style="width:100%;height:200px;padding:8px;margin:4px 0;border:1px solid #ddd;border-radius:4px;font-family:monospace;font-size:12px;">${escapeAttr(prefill)}</textarea>
+      ${v201FlagsHtml()}
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px;">
+        <button type="button" class="btn btn-sm" onclick="validateV201Custom('${escapeAttr(action)}')">校验格式</button>
+        <span id="modal-custom-result" style="font-size:12px;color:#888;"></span>
+      </div>
+      <div id="modal-custom-errors" style="margin-top:6px;font-size:12px;"></div>
+      <div style="font-size:11px;color:#999;margin-top:4px;">发送前服务端会按 OCPP ${escapeAttr((V201 && V201.version) || '2.0.1')} schema 再校验一次。</div>`;
+    pendingCmd = { cmd, v201Action: action };
+    document.getElementById("cmd-modal").style.display = "flex";
+    return;
+  }
   const titleMap = {
     'remote-start': 'Remote Start Transaction',
     'remote-stop': 'Remote Stop Transaction',
@@ -888,6 +1120,38 @@ function sendCmd(cmd, extraParams = {}) {
 document.getElementById("cmd-modal-send").addEventListener("click", async () => {
   if (!pendingCmd) return;
   const { cmd } = pendingCmd;
+
+  if (pendingCmd.v201Action) {
+    const action = pendingCmd.v201Action;
+    const text = (document.getElementById("modal-custom-msg")?.value || "").trim();
+    let payload;
+    try {
+      payload = JSON.parse(text || "{}");
+    } catch (e) {
+      alert("payload 不是合法 JSON：" + e.message);
+      return;
+    }
+    try {
+      const resp = await fetch(`/api/charge-points/${encodeURIComponent(CP_ID)}/send-custom?action=${encodeURIComponent(action)}`, {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({payload, ...v201CustomFlags()}),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        const detail = data.detail || data;
+        const errs = (detail && detail.errors) || detail;
+        alert(`${action} 校验失败：\n` + (Array.isArray(errs)
+          ? errs.map(e => `${e.field}: ${e.message}${e.expected ? '（' + e.expected + '）' : ''}`).join('\n')
+          : JSON.stringify(errs, null, 2)));
+        return;
+      }
+      closeModal();
+      showMsgStatus(true, `已发送 ${action}`);
+    } catch (e) {
+      alert("发送失败：" + e.message);
+    }
+    return;
+  }
   let url = `/api/charge-points/${CP_ID}/${cmd}`;
   const params = [];
 

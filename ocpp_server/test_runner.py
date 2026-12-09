@@ -26,6 +26,7 @@ from uuid import uuid4
 from ocpp.messages import Call, CallError, CallResult
 
 from . import message_bus
+from . import test_lock
 
 logger = logging.getLogger(__name__)
 
@@ -893,6 +894,9 @@ async def start_batch(handler, case_ids: list[str]) -> dict:
     valid = [c for c in case_ids if get_case(c)]
     if not valid:
         return {"ok": False, "error": "没有可执行的用例"}
+    conflict = test_lock.acquire(handler.id, "v1")
+    if conflict:
+        return {"ok": False, "error": f"该桩正在被 {conflict} 测试占用，请先停止"}
     state = {"running": True, "paused": False, "aborted": False, "total": len(valid), "done": 0,
              "current": "", "startedAt": _now_iso(), "finishedAt": None}
     _batch_states[handler.id] = state
@@ -1021,6 +1025,7 @@ async def _run_batch(handler, case_ids: list[str], state: dict):
         state["running"] = False
         state["finishedAt"] = _now_iso()
         _batch_tasks.pop(handler.id, None)
+        test_lock.release(handler.id, "v1")
 
 
 async def _run_case(handler, case: dict, state: dict | None = None) -> dict:

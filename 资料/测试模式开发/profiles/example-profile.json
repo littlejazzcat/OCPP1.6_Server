@@ -1,0 +1,17 @@
+{
+  "name": "OCPP-1.6J-示例设备",
+  "device": "示例设备（换成你的型号）",
+  "basis": "厂商文档 <版本> §<章节>；或实测日期与观察记录",
+  "status_sets": {
+    "ReserveNow.status": [
+      "Accepted",
+      "Occupied",
+      "Rejected"
+    ],
+    "ChangeConfiguration.status": [
+      "Accepted",
+      "Rejected"
+    ]
+  },
+  "unsupported": []
+}

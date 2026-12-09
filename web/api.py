@@ -24,9 +24,10 @@ from config import VERSION, settings
 from models.database import async_session, get_session
 from models.schema import ChargePoint, Transaction, OcppTag, Connector, MeterValue
 from services import cp_service, auth_service, transaction_service
-from ocpp_server.server import get_connection, get_online_charge_points
+from ocpp_server.server import get_connection, get_online_charge_points, get_version
 from ocpp_server.message_bus import get_history_page
 from ocpp_server import handler_config, message_config, netcheck, test_runner
+from ocpp_server import protocol as ocpp_protocol
 
 REPO = "littlejazzcat/OCPP1.6_Server"
 GITEE_REPO = "littlejazzcat/OCPP1.6_Server"
@@ -73,6 +74,22 @@ async def api_online_charge_points():
 
 
 # ==================== 远程操作 API ====================
+
+
+def _version_of(charge_box_id: str) -> str:
+    """该桩协商到的协议版本；从未连过按默认 1.6"""
+    return get_version(charge_box_id) or ocpp_protocol.DEFAULT_VERSION
+
+
+@app.get("/api/charge-points/{charge_box_id}/protocol")
+async def api_cp_protocol(charge_box_id: str):
+    """该桩协商到的版本，以及这个版本可下发的动作（按功能块分组）"""
+    version = _version_of(charge_box_id)
+    actions = ocpp_protocol.request_actions(version)
+    return {"version": version, "online": get_connection(charge_box_id) is not None,
+            "groups": ocpp_protocol.action_groups(version),
+            "actions": actions,
+            "samples": {a: ocpp_protocol.action_sample(version, a) for a in actions}}
 
 @app.post("/api/charge-points/{charge_box_id}/reset")
 async def api_reset(charge_box_id: str, reset_type: str = "Soft"):
@@ -329,7 +346,7 @@ async def api_messages(offset: int = 0, limit: int = 10):
     page = get_history_page(offset=offset, limit=limit)
     return {"messages": [{"seq": m.seq, "charge_box_id": m.charge_box_id, "direction": m.direction,
              "action": m.action, "payload": m.payload, "timestamp": m.timestamp, "msg_type": m.msg_type,
-             "uid": m.uid}
+             "uid": m.uid, "raw": m.raw}
             for m in page["messages"]], "total": page["total"], "has_newer": page["has_newer"], "has_older": page["has_older"]}
 
 
@@ -520,6 +537,59 @@ async def api_send_configured(charge_box_id: str, action: str):
         raise HTTPException(status_code=400, detail="Unknown message action")
     resp = await handler.send_from_config(action)
     return {"status": getattr(resp, "status", None) or "sent"}
+
+
+@app.post("/api/message-config/{action}/validate")
+async def api_validate_custom_message(action: str, request: Request, version: str = ""):
+    """校验自定义报文：自动调整格式并返回每处不符的字段与原因"""
+    body = await request.json()
+    ver = version or (body.get("version") if isinstance(body, dict) else "") or "1.6"
+    if not ocpp_protocol.has_action(ver, action):
+        raise HTTPException(status_code=404,
+                            detail=f"OCPP {ver} 没有 {action} 这个请求报文")
+    raw = body.get("payload") if isinstance(body, dict) else body
+    allow_extra = bool(body.get("allow_extra")) if isinstance(body, dict) else False
+    allow_missing = bool(body.get("allow_missing")) if isinstance(body, dict) else False
+    allow_type_change = bool(body.get("allow_type_change")) if isinstance(body, dict) else False
+    allow_invalid_value = bool(body.get("allow_invalid_value")) if isinstance(body, dict) else False
+    return message_config.validate_custom_message(
+        action, raw, allow_extra=allow_extra, allow_missing=allow_missing,
+        allow_type_change=allow_type_change, allow_invalid_value=allow_invalid_value,
+        version=ver)
+
+
+@app.post("/api/charge-points/{charge_box_id}/send-custom")
+async def api_send_custom(charge_box_id: str, action: str, request: Request):
+    """校验通过后发送自定义 CALL 报文"""
+    handler = get_connection(charge_box_id)
+    if handler is None:
+        raise HTTPException(status_code=404, detail="Charge point not online")
+    version = getattr(handler, "version", "1.6")
+    if not ocpp_protocol.has_action(version, action):
+        raise HTTPException(status_code=400,
+                            detail=f"OCPP {version} 没有 {action} 这个请求报文")
+    body = await request.json()
+    raw = body.get("payload") if isinstance(body, dict) else body
+    allow_extra = bool(body.get("allow_extra")) if isinstance(body, dict) else False
+    allow_missing = bool(body.get("allow_missing")) if isinstance(body, dict) else False
+    allow_type_change = bool(body.get("allow_type_change")) if isinstance(body, dict) else False
+    allow_invalid_value = bool(body.get("allow_invalid_value")) if isinstance(body, dict) else False
+    allow_json_error = bool(body.get("allow_json_error")) if isinstance(body, dict) else False
+    result = message_config.validate_custom_message(
+        action, raw, allow_extra=allow_extra, allow_missing=allow_missing,
+        allow_type_change=allow_type_change, allow_invalid_value=allow_invalid_value,
+        version=version)
+    if not result["ok"]:
+        if allow_json_error and any(e.get("rule") == "json" for e in result["errors"]):
+            text = raw.strip() if isinstance(raw, str) else json.dumps(raw, ensure_ascii=False)
+            await handler.send_raw(text)
+            return {"status": "sent-raw", "raw": text,
+                    "note": "JSON 语法错误，已原样发送；未校验字段，无法配对充电桩应答"}
+        raise HTTPException(status_code=422, detail={"errors": result["errors"],
+                                                    "warnings": result["warnings"]})
+    await handler.send_custom_message(action, result["payload"])
+    return {"status": "sent", "action": action, "payload": result["payload"],
+            "warnings": result["warnings"]}
 
 
 # ==================== 更新检测 API ====================
