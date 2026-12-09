@@ -123,7 +123,6 @@ $env:OCPP_WS_TLS_PORT="9443"
 
 ### 测试数据
 
-- 1.6 Testing：用例在 `ocpp_server/testcases/*.json`，结果在内存
 - v2 Test Mode：用例、运行记录、报文和事件存放在 `ocpp_server.db` 的 `test_*` 表
 - 导入的原始文件存放在 `data/test_imports/`
 

@@ -88,15 +88,7 @@ def _disconnect_context(charge_point_id: str) -> tuple[str, str]:
     except Exception:
         pass
 
-    active_case = ""
-    try:
-        from . import test_runner
-        st = test_runner.get_batch_state(charge_point_id)
-        if st.get("running") and st.get("current"):
-            active_case = st["current"]
-    except Exception:
-        pass
-    return last_out, active_case
+    return last_out, ""
 
 
 async def on_connect(connection: websockets.ServerConnection):
@@ -160,12 +152,6 @@ async def on_connect(connection: websockets.ServerConnection):
             )
     finally:
         if handler._conn_seq == _conn_seq.get(charge_point_id):
-            # 通知测试：桩已离线，批跑尽快停止
-            try:
-                from . import test_runner
-                test_runner.mark_offline(charge_point_id)
-            except Exception:
-                pass
             await handler.on_disconnect()
             connections.pop(charge_point_id, None)
         else:

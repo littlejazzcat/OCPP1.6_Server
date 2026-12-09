@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """按充电桩的测试占用锁
 
-1.6 Testing（test_runner）和 v2 Test Mode（test_session）共用同一
-WebSocket 连接。两套测试同时跑会让 CALL/CALLRESULT 串流，结果互相污染，
+测试模式（test_session）与页面/agent 共用同一 WebSocket 连接。两路测试同时跑
+会让 CALL/CALLRESULT 串流，结果互相污染，
 所以启动测试前按桩号抢占，同一台桩同一时刻只允许一套测试。
 """
 
