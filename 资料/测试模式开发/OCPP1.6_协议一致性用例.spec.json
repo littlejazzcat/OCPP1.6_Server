@@ -41,24 +41,34 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 Reset type=Soft",
-            "frame": "[2,\"OC-CORE-01\",\"Reset\",{\"type\":\"Soft\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-01\",\"Reset\",{\"type\":\"Soft\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -82,24 +92,34 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 Reset type=Hard",
-            "frame": "[2,\"OC-CORE-02\",\"Reset\",{\"type\":\"Hard\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-02\",\"Reset\",{\"type\":\"Hard\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -123,25 +143,35 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 UnlockConnector connectorId=1",
-            "frame": "[2,\"OC-CORE-03\",\"UnlockConnector\",{\"connectorId\":1}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Unlocked",
-                  "UnlockFailed",
-                  "NotSupported"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-03\",\"UnlockConnector\",{\"connectorId\":1}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Unlocked",
+                      "UnlockFailed",
+                      "NotSupported"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -165,25 +195,35 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 ChangeAvailability connectorId=1 type=Operative",
-            "frame": "[2,\"OC-CORE-04\",\"ChangeAvailability\",{\"connectorId\":1,\"type\":\"Operative\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected",
-                  "Scheduled"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-04\",\"ChangeAvailability\",{\"connectorId\":1,\"type\":\"Operative\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected",
+                      "Scheduled"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -207,25 +247,35 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 ChangeAvailability connectorId=0 type=Inoperative",
-            "frame": "[2,\"OC-CORE-05\",\"ChangeAvailability\",{\"connectorId\":0,\"type\":\"Inoperative\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected",
-                  "Scheduled"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-05\",\"ChangeAvailability\",{\"connectorId\":0,\"type\":\"Inoperative\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected",
+                      "Scheduled"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -249,26 +299,36 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 ChangeConfiguration key=HeartbeatInterval value=60",
-            "frame": "[2,\"OC-CORE-06\",\"ChangeConfiguration\",{\"key\":\"HeartbeatInterval\",\"value\":\"60\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected",
-                  "RebootRequired",
-                  "NotSupported"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-06\",\"ChangeConfiguration\",{\"key\":\"HeartbeatInterval\",\"value\":\"60\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected",
+                      "RebootRequired",
+                      "NotSupported"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -292,21 +352,31 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 GetConfiguration key=[OCPP.Nonexistent.Key]",
-            "frame": "[2,\"OC-CORE-07\",\"GetConfiguration\",{\"key\":[\"OCPP.Nonexistent.Key\"]}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "unknownKey": [
-                "OCPP.Nonexistent.Key"
-              ]
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-07\",\"GetConfiguration\",{\"key\":[\"OCPP.Nonexistent.Key\"]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "unknownKey": [
+                    "OCPP.Nonexistent.Key"
+                  ]
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -330,24 +400,34 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 ClearCache",
-            "frame": "[2,\"OC-CORE-08\",\"ClearCache\",{}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-08\",\"ClearCache\",{}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -371,26 +451,36 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 DataTransfer vendorId=ocpp.conformance.unknown",
-            "frame": "[2,\"OC-CORE-09\",\"DataTransfer\",{\"vendorId\":\"ocpp.conformance.unknown\",\"messageId\":\"probe\",\"data\":\"{}\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected",
-                  "UnknownMessageId",
-                  "UnknownVendorId"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-09\",\"DataTransfer\",{\"vendorId\":\"ocpp.conformance.unknown\",\"messageId\":\"probe\",\"data\":\"{}\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected",
+                      "UnknownMessageId",
+                      "UnknownVendorId"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -414,39 +504,51 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 RemoteStartTransaction connectorId=1 idTag=OC-TAG-01",
-            "frame": "[2,\"OC-CORE-10\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-01\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-10\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-01\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
-            "kind": "C",
-            "advance_on": "request",
             "text": "受理后等待桩上报 StartTransaction（不强制）",
-            "await": {
-              "action": "StartTransaction",
-              "match": {
-                "connectorId": 1
-              },
-              "timeout": 15,
-              "on_timeout": "continue"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "StartTransaction",
+                "match": {
+                  "connectorId": 1
+                },
+                "on_timeout": "continue",
+                "timeout": 15
+              }
+            ]
           }
         ]
       }
@@ -470,24 +572,34 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 RemoteStopTransaction transactionId=999999",
-            "frame": "[2,\"OC-CORE-11\",\"RemoteStopTransaction\",{\"transactionId\":999999}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-CORE-11\",\"RemoteStopTransaction\",{\"transactionId\":999999}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -511,43 +623,55 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 TriggerMessage requestedMessage=BootNotification",
-            "frame": "[2,\"OC-TRG-01\",\"TriggerMessage\",{\"requestedMessage\":\"BootNotification\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-TRG-01\",\"TriggerMessage\",{\"requestedMessage\":\"BootNotification\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
-            "kind": "C",
-            "advance_on": "request",
             "text": "等待桩上报 BootNotification",
-            "await": {
-              "action": "BootNotification",
-              "match": {
-                "chargePointVendor": {
-                  "$exists": true
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "BootNotification",
+                "match": {
+                  "chargePointVendor": {
+                    "$exists": true
+                  },
+                  "chargePointModel": {
+                    "$exists": true
+                  }
                 },
-                "chargePointModel": {
-                  "$exists": true
-                }
-              },
-              "timeout": 15,
-              "on_timeout": "fail"
-            }
+                "on_timeout": "fail",
+                "timeout": 15
+              }
+            ]
           }
         ]
       }
@@ -571,38 +695,50 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 TriggerMessage requestedMessage=Heartbeat",
-            "frame": "[2,\"OC-TRG-02\",\"TriggerMessage\",{\"requestedMessage\":\"Heartbeat\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-TRG-02\",\"TriggerMessage\",{\"requestedMessage\":\"Heartbeat\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
-            "kind": "C",
-            "advance_on": "request",
             "text": "等待桩上报 Heartbeat",
-            "await": {
-              "action": "Heartbeat",
-              "match": {
-                "$any": true
-              },
-              "timeout": 15,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "Heartbeat",
+                "match": {
+                  "$any": true
+                },
+                "on_timeout": "fail",
+                "timeout": 15
+              }
+            ]
           }
         ]
       }
@@ -626,46 +762,58 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 TriggerMessage requestedMessage=StatusNotification connectorId=1",
-            "frame": "[2,\"OC-TRG-03\",\"TriggerMessage\",{\"requestedMessage\":\"StatusNotification\",\"connectorId\":1}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-TRG-03\",\"TriggerMessage\",{\"requestedMessage\":\"StatusNotification\",\"connectorId\":1}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
-            "kind": "C",
-            "advance_on": "request",
             "text": "等待桩上报 StatusNotification",
-            "await": {
-              "action": "StatusNotification",
-              "match": {
-                "connectorId": {
-                  "$exists": true
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "StatusNotification",
+                "match": {
+                  "connectorId": {
+                    "$exists": true
+                  },
+                  "errorCode": {
+                    "$exists": true
+                  },
+                  "status": {
+                    "$exists": true
+                  }
                 },
-                "errorCode": {
-                  "$exists": true
-                },
-                "status": {
-                  "$exists": true
-                }
-              },
-              "timeout": 15,
-              "on_timeout": "fail"
-            }
+                "on_timeout": "fail",
+                "timeout": 15
+              }
+            ]
           }
         ]
       }
@@ -689,40 +837,52 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 TriggerMessage requestedMessage=MeterValues connectorId=1",
-            "frame": "[2,\"OC-TRG-04\",\"TriggerMessage\",{\"requestedMessage\":\"MeterValues\",\"connectorId\":1}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-TRG-04\",\"TriggerMessage\",{\"requestedMessage\":\"MeterValues\",\"connectorId\":1}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
-            "kind": "C",
-            "advance_on": "request",
             "text": "等待桩上报 MeterValues",
-            "await": {
-              "action": "MeterValues",
-              "match": {
-                "meterValue": {
-                  "$exists": true
-                }
-              },
-              "timeout": 15,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "MeterValues",
+                "match": {
+                  "meterValue": {
+                    "$exists": true
+                  }
+                },
+                "on_timeout": "fail",
+                "timeout": 15
+              }
+            ]
           }
         ]
       }
@@ -746,45 +906,57 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 TriggerMessage requestedMessage=DiagnosticsStatusNotification",
-            "frame": "[2,\"OC-TRG-05\",\"TriggerMessage\",{\"requestedMessage\":\"DiagnosticsStatusNotification\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-TRG-05\",\"TriggerMessage\",{\"requestedMessage\":\"DiagnosticsStatusNotification\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
-            "kind": "C",
-            "advance_on": "request",
             "text": "等待桩上报 DiagnosticsStatusNotification",
-            "await": {
-              "action": "DiagnosticsStatusNotification",
-              "match": {
-                "status": {
-                  "$in": [
-                    "Idle",
-                    "Uploaded",
-                    "UploadFailed",
-                    "Uploading"
-                  ]
-                }
-              },
-              "timeout": 15,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "DiagnosticsStatusNotification",
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Idle",
+                      "Uploaded",
+                      "UploadFailed",
+                      "Uploading"
+                    ]
+                  }
+                },
+                "on_timeout": "fail",
+                "timeout": 15
+              }
+            ]
           }
         ]
       }
@@ -808,48 +980,60 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 TriggerMessage requestedMessage=FirmwareStatusNotification",
-            "frame": "[2,\"OC-TRG-06\",\"TriggerMessage\",{\"requestedMessage\":\"FirmwareStatusNotification\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-TRG-06\",\"TriggerMessage\",{\"requestedMessage\":\"FirmwareStatusNotification\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
-            "kind": "C",
-            "advance_on": "request",
             "text": "等待桩上报 FirmwareStatusNotification",
-            "await": {
-              "action": "FirmwareStatusNotification",
-              "match": {
-                "status": {
-                  "$in": [
-                    "Idle",
-                    "Downloaded",
-                    "DownloadFailed",
-                    "Downloading",
-                    "Installed",
-                    "InstallationFailed",
-                    "Installing"
-                  ]
-                }
-              },
-              "timeout": 15,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "FirmwareStatusNotification",
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Idle",
+                      "Downloaded",
+                      "DownloadFailed",
+                      "Downloading",
+                      "Installed",
+                      "InstallationFailed",
+                      "Installing"
+                    ]
+                  }
+                },
+                "on_timeout": "fail",
+                "timeout": 15
+              }
+            ]
           }
         ]
       }
@@ -873,19 +1057,29 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 UpdateFirmware（location + retrieveDate）",
-            "frame": "[2,\"OC-FW-01\",\"UpdateFirmware\",{\"location\":\"http://127.0.0.1/fw.bin\",\"retrieveDate\":\"<NOW+1h>\",\"retries\":1,\"retryInterval\":60}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "$any": true
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-FW-01\",\"UpdateFirmware\",{\"location\":\"http://127.0.0.1/fw.bin\",\"retrieveDate\":\"<NOW+1h>\",\"retries\":1,\"retryInterval\":60}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "$any": true
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -909,19 +1103,29 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 GetDiagnostics（location + retries）",
-            "frame": "[2,\"OC-FW-02\",\"GetDiagnostics\",{\"location\":\"http://127.0.0.1/diag\",\"retries\":1,\"retryInterval\":60}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "$any": true
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-FW-02\",\"GetDiagnostics\",{\"location\":\"http://127.0.0.1/diag\",\"retries\":1,\"retryInterval\":60}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "$any": true
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -945,21 +1149,31 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 GetLocalListVersion",
-            "frame": "[2,\"OC-LAL-01\",\"GetLocalListVersion\",{}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "listVersion": {
-                "$exists": true
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-LAL-01\",\"GetLocalListVersion\",{}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "listVersion": {
+                    "$exists": true
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -983,26 +1197,36 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 SendLocalList listVersion=1 updateType=Full",
-            "frame": "[2,\"OC-LAL-02\",\"SendLocalList\",{\"listVersion\":1,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-01\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Failed",
-                  "NotSupported",
-                  "VersionMismatch"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-LAL-02\",\"SendLocalList\",{\"listVersion\":1,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-01\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Failed",
+                      "NotSupported",
+                      "VersionMismatch"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1026,19 +1250,29 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 SendLocalList listVersion=0 updateType=Differential",
-            "frame": "[2,\"OC-LAL-03\",\"SendLocalList\",{\"listVersion\":0,\"updateType\":\"Differential\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-02\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "VersionMismatch"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-LAL-03\",\"SendLocalList\",{\"listVersion\":0,\"updateType\":\"Differential\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-02\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "VersionMismatch"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1062,27 +1296,37 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 ReserveNow connectorId=1 reservationId=1001",
-            "frame": "[2,\"OC-RSV-01\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-01\",\"reservationId\":1001}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Faulted",
-                  "Occupied",
-                  "Rejected",
-                  "Unavailable"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-RSV-01\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-01\",\"reservationId\":1001}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Faulted",
+                      "Occupied",
+                      "Rejected",
+                      "Unavailable"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1106,24 +1350,34 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 CancelReservation reservationId=1001",
-            "frame": "[2,\"OC-RSV-02\",\"CancelReservation\",{\"reservationId\":1001}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-RSV-02\",\"CancelReservation\",{\"reservationId\":1001}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1147,25 +1401,35 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 SetChargingProfile（TxDefaultProfile，limit=16A）",
-            "frame": "[2,\"OC-SCH-01\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":201,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected",
-                  "NotSupported"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-SCH-01\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":201,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected",
+                      "NotSupported"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1189,24 +1453,34 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 ClearChargingProfile id=201",
-            "frame": "[2,\"OC-SCH-02\",\"ClearChargingProfile\",{\"id\":201}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Unknown"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-SCH-02\",\"ClearChargingProfile\",{\"id\":201}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Unknown"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1230,24 +1504,34 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发 GetCompositeSchedule connectorId=1 duration=3600",
-            "frame": "[2,\"OC-SCH-03\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":3600,\"chargingRateUnit\":\"A\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": {
-                "$in": [
-                  "Accepted",
-                  "Rejected"
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-SCH-03\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":3600,\"chargingRateUnit\":\"A\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1271,19 +1555,29 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
-            "kind": "A",
-            "advance_on": "conf",
             "text": "1) 下发平台自定义 Action VendorSpecificDiagnostics",
-            "frame": "[2,\"OC-ERR-01\",\"VendorSpecificDiagnostics\",{\"probe\":1}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "code": "NotImplemented"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ERR-01\",\"VendorSpecificDiagnostics\",{\"probe\":1}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "code": "NotImplemented"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1308,39 +1602,58 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "下发 ChangeConfiguration",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-01-C\",\"ChangeConfiguration\",{\"key\":\"HeartbeatInterval\",\"value\":\"37\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-01-C\",\"ChangeConfiguration\",{\"key\":\"HeartbeatInterval\",\"value\":\"37\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "读回 HeartbeatInterval",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-01-G\",\"GetConfiguration\",{\"key\":[\"HeartbeatInterval\"]}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "configurationKey": [
-                {
-                  "key": "HeartbeatInterval",
-                  "readonly": false,
-                  "value": "37"
-                }
-              ],
-              "unknownKey": []
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-01-G\",\"GetConfiguration\",{\"key\":[\"HeartbeatInterval\"]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "configurationKey": [
+                    {
+                      "key": "HeartbeatInterval",
+                      "readonly": false,
+                      "value": "37"
+                    }
+                  ],
+                  "unknownKey": []
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1365,42 +1678,61 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "下发限值 13.5A 的曲线",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-02-S\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":301,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":13.5}]}}}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-02-S\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":301,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":13.5}]}}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "读取组合曲线",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-02-G\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":3600,\"chargingRateUnit\":\"A\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted",
-              "connectorId": 1,
-              "chargingSchedule": {
-                "chargingRateUnit": "A",
-                "chargingSchedulePeriod": [
-                  {
-                    "startPeriod": 0,
-                    "limit": 13.5
-                  }
-                ]
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-02-G\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":3600,\"chargingRateUnit\":\"A\"}]"
               }
-            }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted",
+                  "connectorId": 1,
+                  "chargingSchedule": {
+                    "chargingRateUnit": "A",
+                    "chargingSchedulePeriod": [
+                      {
+                        "startPeriod": 0,
+                        "limit": 13.5
+                      }
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1427,58 +1759,95 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "预约 2001",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-03-R1\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-03\",\"reservationId\":2001}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-03-R1\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-03\",\"reservationId\":2001}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "同号重复预约",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-03-R2\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-03\",\"reservationId\":2001}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Rejected"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-03-R2\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"OC-TAG-03\",\"reservationId\":2001}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Rejected"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 3,
             "stage": "assert",
             "text": "取消 2001",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-03-C1\",\"CancelReservation\",{\"reservationId\":2001}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-03-C1\",\"CancelReservation\",{\"reservationId\":2001}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 4,
             "stage": "assert",
             "text": "再次取消 2001",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-03-C2\",\"CancelReservation\",{\"reservationId\":2001}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Rejected"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-03-C2\",\"CancelReservation\",{\"reservationId\":2001}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Rejected"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1502,35 +1871,47 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "下发 RemoteStartTransaction",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-04-RS\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-02\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-04-RS\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-02\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "等待 StartTransaction",
-            "kind": "C",
-            "advance_on": "request",
-            "await": {
-              "action": "StartTransaction",
-              "match": {
-                "connectorId": 1,
-                "idTag": "OC-TAG-02"
-              },
-              "timeout": 20,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "StartTransaction",
+                "match": {
+                  "connectorId": 1,
+                  "idTag": "OC-TAG-02"
+                },
+                "on_timeout": "fail",
+                "timeout": 20
+              }
+            ]
           }
         ]
       }
@@ -1555,67 +1936,90 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "下发 RemoteStartTransaction",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-04-RS\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-02\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-04-RS\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OC-TAG-02\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "等待 StartTransaction",
-            "kind": "C",
-            "advance_on": "request",
-            "await": {
-              "action": "StartTransaction",
-              "match": {
-                "connectorId": 1
-              },
-              "timeout": 20,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "StartTransaction",
+                "match": {
+                  "connectorId": 1
+                },
+                "on_timeout": "fail",
+                "timeout": 20
+              }
+            ]
           },
           {
             "no": 3,
             "stage": "assert",
             "text": "用本笔交易号远程停止",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-05-RS\",\"RemoteStopTransaction\",{\"transactionId\":<RUN_TRANSACTION_ID>}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "interval": {
-              "mode": "dynamic",
-              "seconds": 1
-            },
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-05-RS\",\"RemoteStopTransaction\",{\"transactionId\":<RUN_TRANSACTION_ID>}]",
+                "interval": {
+                  "mode": "dynamic",
+                  "seconds": 1
+                }
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 4,
             "stage": "assert",
             "text": "等待回到 Available",
-            "kind": "C",
-            "advance_on": "request",
-            "await": {
-              "action": "StatusNotification",
-              "match": {
-                "connectorId": 1,
-                "status": "Available"
-              },
-              "timeout": 15,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "StatusNotification",
+                "match": {
+                  "connectorId": 1,
+                  "status": "Available"
+                },
+                "on_timeout": "fail",
+                "timeout": 15
+              }
+            ]
           }
         ]
       }
@@ -1640,47 +2044,68 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "远程启动（占用 1 号枪）",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-OCC-01-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-A\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-OCC-01-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-A\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "等桩上报 StartTransaction",
-            "kind": "C",
-            "advance_on": "request",
-            "await": {
-              "action": "StartTransaction",
-              "match": {
-                "connectorId": 1
-              },
-              "timeout": 20,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "StartTransaction",
+                "match": {
+                  "connectorId": 1
+                },
+                "on_timeout": "fail",
+                "timeout": 20
+              }
+            ]
           },
           {
             "no": 3,
             "stage": "assert",
             "text": "枪忙时再次远程启动",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-OCC-01-B\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-B\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Rejected"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-OCC-01-B\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-B\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Rejected"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1705,32 +2130,51 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "预约 1 号枪",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-OCC-02-R\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"TAG-A\",\"reservationId\":3001}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-OCC-02-R\",\"ReserveNow\",{\"connectorId\":1,\"expiryDate\":\"<NOW+120s>\",\"idTag\":\"TAG-A\",\"reservationId\":3001}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "用另一张卡远程启动",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-OCC-02-S\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"TAG-B\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Rejected"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-OCC-02-S\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"TAG-B\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Rejected"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1755,47 +2199,68 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "远程启动",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-OCC-03-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-C\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-OCC-03-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-C\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "等桩上报 StartTransaction",
-            "kind": "C",
-            "advance_on": "request",
-            "await": {
-              "action": "StartTransaction",
-              "match": {
-                "connectorId": 1
-              },
-              "timeout": 20,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "StartTransaction",
+                "match": {
+                  "connectorId": 1
+                },
+                "on_timeout": "fail",
+                "timeout": 20
+              }
+            ]
           },
           {
             "no": 3,
             "stage": "assert",
             "text": "充电中把枪设为不可用",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-OCC-03-V\",\"ChangeAvailability\",{\"connectorId\":1,\"type\":\"Inoperative\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Scheduled"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-OCC-03-V\",\"ChangeAvailability\",{\"connectorId\":1,\"type\":\"Inoperative\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Scheduled"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1820,47 +2285,68 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "远程启动",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-OCC-04-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-D\"}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-OCC-04-A\",\"RemoteStartTransaction\",{\"connectorId\":1,\"idTag\":\"OCC-TAG-D\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "等桩上报 StartTransaction",
-            "kind": "C",
-            "advance_on": "request",
-            "await": {
-              "action": "StartTransaction",
-              "match": {
-                "connectorId": 1
-              },
-              "timeout": 20,
-              "on_timeout": "fail"
-            }
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "StartTransaction",
+                "match": {
+                  "connectorId": 1
+                },
+                "on_timeout": "fail",
+                "timeout": 20
+              }
+            ]
           },
           {
             "no": 3,
             "stage": "assert",
             "text": "充电中解锁枪",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-OCC-04-U\",\"UnlockConnector\",{\"connectorId\":1}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "UnlockFailed"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-OCC-04-U\",\"UnlockConnector\",{\"connectorId\":1}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "UnlockFailed"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1884,19 +2370,29 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "无交易时下发 TxProfile",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-OCC-05-T\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":701,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10.0}]}}}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Rejected"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-OCC-05-T\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":701,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10.0}]}}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Rejected"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }
@@ -1921,32 +2417,51 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
           {
             "no": 1,
             "stage": "assert",
             "text": "下发本地名单 v2",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-06-S\",\"SendLocalList\",{\"listVersion\":2,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-04\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "status": "Accepted"
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-06-S\",\"SendLocalList\",{\"listVersion\":2,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idTag\":\"OC-TAG-04\",\"idTagInfo\":{\"status\":\"Accepted\"}}]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           },
           {
             "no": 2,
             "stage": "assert",
             "text": "读回版本号",
-            "kind": "A",
-            "advance_on": "conf",
-            "frame": "[2,\"OC-ST-06-G\",\"GetLocalListVersion\",{}]",
-            "conf_timeout": 10,
-            "on_timeout": "fail",
-            "match": {
-              "listVersion": 2
-            }
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC-ST-06-G\",\"GetLocalListVersion\",{}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "listVersion": 2
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
           }
         ]
       }

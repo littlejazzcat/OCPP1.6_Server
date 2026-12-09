@@ -24,6 +24,7 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 try:
     from services.step_schema import validate_step_defs  # noqa: E402
+    from protocols import PACKS, load_pack  # noqa: E402
 except ImportError as _e:  # pragma: no cover - 明确提示而不是静默降级
     raise SystemExit(
         f"找不到服务端校验模块 services/step_schema.py（{_e}）。\n"
@@ -49,18 +50,20 @@ DEFAULT_HELP = [
     ["支持格式", "本文件（.xlsx），或另存为 .csv；两种都能直接导入"],
     ["导入规则", "按“编号”覆盖更新；文件中没有的旧用例不会被删除；步骤定义语义错误会拒绝整份文件"],
     ["文件上限", "导入文件不超过 100 MB（OCPP_TEST_IMPORT_MAX_MB 可调）"],
-    ["准备报文", "旧格式：测试前清场/造数据的报文（可多行）。新格式请写进“步骤定义”的 setup 步骤"],
+    ["准备报文", "测试前清场/造数据的报文（可多行）；生成脚本并入 stage=setup 步骤"],
     ["下发报文", "正式测试报文；一行一条，旧格式用例按“步骤”启发式匹配"],
     ["预期应答", "关键返回值（Accepted / Rejected / Unknown）"],
     ["等待(秒)", "观察/等待类步骤的等待时长，必须是整数；1.5 / 45s 等写法会被导入拒绝"],
-    ["步骤定义(JSON)", "可选。声明式步骤状态机：stage / kind(A/B/C) / advance_on / interval / await / 超时"],
-    ["A 类", "平台主动独立型：发完按 advance_on=conf 等应答，或 advance_on=interval 按间隔推进"],
-    ["B 类", "平台主动触发等待型：先发 frame 并等 conf，再等待桩主动请求（await.action + match）"],
-    ["C 类", "桩主动被动等待型：不带 frame，等待桩主动请求后推进"],
-    ["advance_on", "推进语义唯一来源，只能是 conf / interval / request，框架不自行推断"],
-    ["interval", "仅 A/B：{mode: static|dynamic, seconds}；static=发送前延时，dynamic=上一条 conf 后延时"],
-    ["await", "B/C 必填：{action, match, timeout, on_timeout}；timeout 为 null 表示不限（受运行时硬上限）"],
-    ["超时行为", "on_timeout / await.on_timeout：fail 记失败继续 / continue 忽略继续 / abort 中止用例"],
+    ["步骤定义(JSON)", "必填（v3）。声明式步骤：stage / do / wait / order / 超时"],
+    ["do", "要发什么：数组，每项 {source:'ocpp', frame, interval?}；frame 为完整 CALL 帧"],
+    ["wait", "要等什么：数组，每项 {source:'ocpp', reply_to 或 action, match, timeout, on_timeout, expect, count}"],
+    ["reply_to", "等 do[i] 这条请求的应答（CALLRESULT/CALLERROR）；与 action 二选一"],
+    ["action", "等对方主动上来的报文；match 断言其 payload"],
+    ["expect", "present 等到为止 / absent 窗口内不应出现"],
+    ["count", "等到 N 条匹配报文（默认 1）"],
+    ["order", "wait 下标数组：这些等待必须按报文先后命中"],
+    ["interval", "{mode: static|dynamic, seconds}；static=发送前延时，dynamic=上一条命中后延时"],
+    ["超时行为", "wait.on_timeout：fail 记失败继续 / continue 忽略继续 / abort 中止用例"],
     ["setup_on_fail", "准备步骤失败策略：abort 中止整个用例 / skip 跳过继续"],
     ["budget_seconds", "用例全局预算（秒），null 或不填表示不限（仍受硬上限约束）"],
     ["cleanup", "收尾报文：主流程结束后（成功/失败/中止）无条件按顺序下发，用于恢复现场，不参与判定；脚本按用例能力自动生成（清曲线 / 取消预约 / 远程停止）"],
@@ -102,11 +105,12 @@ def frame_problem(text: str) -> str | None:
         return f"JSON 不合法：{e}"
     if not isinstance(frame, list) or len(frame) < 3:
         return "不是 OCPP 数组帧（应为 [2,\"id\",\"Action\",{...}]）"
-    if frame[0] != 2:
-        return f"首元素应为 2（CALL），实际为 {frame[0]}"
+    # 模板页允许放任意 OCPP-J 帧：CALL / CALLRESULT / CALLERROR 都可用于参考
+    if frame[0] not in (2, 3, 4):
+        return f"首元素应为 2/3/4（CALL/CALLRESULT/CALLERROR），实际为 {frame[0]}"
     if not isinstance(frame[1], str) or not frame[1].strip():
         return "messageId 必须是非空字符串"
-    if not isinstance(frame[2], str) or not frame[2].strip():
+    if frame[0] == 2 and (len(frame) < 4 or not isinstance(frame[2], str) or not frame[2].strip()):
         return "action 必须是非空字符串"
     return None
 
@@ -115,8 +119,13 @@ STATE_WORDS = ("已存在", "已下发", "已有", "已预约", "已配置", "�
 
 
 def _actions(case: dict) -> set[str]:
+    raw = list(case.get("messages") or []) + list(case.get("prepare") or [])
+    for st in (case.get("step_defs") or {}).get("steps") or []:
+        for act in (st.get("do") or []) if isinstance(st, dict) else []:
+            if isinstance(act, dict):
+                raw.append(act.get("frame"))
     out = set()
-    for m in (case.get("messages") or []) + (case.get("prepare") or []):
+    for m in raw:
         if isinstance(m, str) and m.strip().startswith("["):
             try:
                 frame = json.loads(substitute(m))
@@ -140,15 +149,21 @@ def merge_prepare_into_steps(case: dict) -> int:
         return 0
     if not prepare:
         return 0
-    existing = {str(s.get("frame") or "").strip() for s in defs["steps"] if isinstance(s, dict)}
+    existing = {str(a.get("frame") or "").strip()
+                for s in defs["steps"] if isinstance(s, dict)
+                for a in (s.get("do") or [])}
     conf_timeout = defs.get("conf_timeout", 10)
     setup = []
     for frame in prepare:
         if frame in existing:
             continue
-        setup.append({"stage": "setup", "kind": "A", "advance_on": "conf", "frame": frame,
-                      "conf_timeout": conf_timeout, "on_timeout": "continue",
-                      "interval": {"mode": "static", "seconds": 1}})
+        setup.append({
+            "stage": "setup",
+            "do": [{"source": "ocpp", "frame": frame,
+                    "interval": {"mode": "static", "seconds": 1}}],
+            "wait": [{"source": "ocpp", "reply_to": 0,
+                      "timeout": conf_timeout, "on_timeout": "continue"}],
+        })
     if not setup:
         return 0
     steps = setup + list(defs["steps"])
@@ -159,10 +174,7 @@ def merge_prepare_into_steps(case: dict) -> int:
 
 
 _PROTOCOL = "1.6"
-
-
-def is_v2() -> bool:
-    return str(_PROTOCOL).startswith("2.")
+PACK = None          # 当前协议包，validate() 开头按 spec.protocol 设置
 
 
 def derive_require(case: dict) -> bool:
@@ -180,17 +192,19 @@ def derive_require(case: dict) -> bool:
     if not any(w in pre for w in ("空闲", "未插枪", "Available")):
         return False
     # 只有预约/远程启动的结果依赖枪的状态，其余（曲线类）不因枪忙而失效，不设门禁免得误拦
-    frames = "\n".join(str(s.get("frame") or "") for s in defs["steps"])
-    start_actions = ("RequestStartTransaction",) if is_v2() else ("RemoteStartTransaction",)
-    if "ReserveNow" not in frames and not any(a in frames for a in start_actions):
+    frames = "\n".join(str(a.get("frame") or "")
+                       for s in defs["steps"] for a in (s.get("do") or []))
+    if "ReserveNow" not in frames and not any(a in frames for a in PACK.start_actions):
         return False
     cid = None
-    # 2.0.1 用 evseId 定位枪
-    pattern = r'"(?:connectorId|evseId)":\s*(\d+)'
+    pattern = rf'"{PACK.connector_field}":\s*(\d+)'
     for s in defs["steps"]:
-        m = re.search(pattern, str(s.get("frame") or ""))
-        if m:
-            cid = int(m.group(1))
+        for act in s.get("do") or []:
+            m = re.search(pattern, str(act.get("frame") or ""))
+            if m:
+                cid = int(m.group(1))
+                break
+        if cid is not None:
             break
     req = {"status": ["Available"], "wait_seconds": 120,
            "hint": (f"请将 {cid} 号枪恢复到空闲（拔枪 / 结束充电 / 取消预约）" if cid
@@ -201,26 +215,6 @@ def derive_require(case: dict) -> bool:
     return True
 
 
-MANUAL_HINTS = {
-    ("StartTransaction", None): "请插入 {cid} 号枪并启动充电（桩会主动上报 StartTransaction）",
-    ("StatusNotification", "Charging"): "请插入 {cid} 号枪，桩上报 Charging 后自动继续",
-    ("StatusNotification", "Preparing"): "请插入 {cid} 号枪",
-    ("StatusNotification", "Available"): "请拔出 {cid} 号枪，让枪恢复空闲",
-    ("StatusNotification", "Finishing"): "请结束充电并拔出 {cid} 号枪",
-    ("StatusNotification", "Reserved"): "请在 {cid} 号枪上刷卡或插枪，触发状态变化",
-    ("MeterValues", None): "请保持充电十几秒，等待桩上报电表数据",
-}
-# 2.0.1：字段与状态名都不同（connectorStatus / Occupied），单独一张表
-MANUAL_HINTS_V2 = {
-    ("TransactionEvent", "Started"): "请在 {cid} 号枪上启动充电（桩会主动上报 TransactionEvent Started）",
-    ("StatusNotification", "Occupied"): "请插入 {cid} 号枪，桩上报 Occupied 后自动继续",
-    ("StatusNotification", "Available"): "请拔出 {cid} 号枪，让枪恢复空闲",
-    ("StatusNotification", "Reserved"): "请在 {cid} 号枪上刷卡或插枪，触发状态变化",
-    ("MeterValues", None): "请保持充电十几秒，等待桩上报电表数据",
-}
-MANUAL_TIMEOUT = 300.0   # 等人工操作时给到 5 分钟
-
-
 def derive_manual(case: dict) -> int:
     """给需要桩主动上报的步骤补人工操作提示，并把超时放宽到人来得及操作。"""
     defs = case.get("step_defs")
@@ -228,25 +222,22 @@ def derive_manual(case: dict) -> int:
         return 0
     added = 0
     for st in defs.get("steps") or []:
-        aw = st.get("await")
-        if not isinstance(aw, dict):
-            continue
-        action = aw.get("action")
-        match = aw.get("match") or {}
-        cid = match.get("connectorId", match.get("connector_id", match.get("evseId", 1)))
-        if is_v2():
-            state = match.get("connectorStatus") or match.get("eventType")
-            hint = MANUAL_HINTS_V2.get((action, state)) or MANUAL_HINTS_V2.get((action, None))
-        else:
-            hint = MANUAL_HINTS.get((action, match.get("status"))) or MANUAL_HINTS.get((action, None))
-        if not hint:
-            continue
-        if not st.get("manual"):
-            st["manual"] = hint.format(cid=cid)
-            added += 1
-        t = aw.get("timeout")
-        if t is None or float(t) < 60:
-            aw["timeout"] = MANUAL_TIMEOUT
+        for w in st.get("wait") or []:
+            if w.get("reply_to") is not None:
+                continue
+            action = w.get("action")
+            match = w.get("match") or {}
+            cid = match.get("connectorId", match.get("connector_id", match.get("evseId", 1)))
+            state = next((match.get(f) for f in PACK.manual_key_fields if match.get(f)), None)
+            hint = PACK.manual_hints.get((action, state)) or PACK.manual_hints.get((action, None))
+            if not hint:
+                continue
+            if not st.get("manual"):
+                st["manual"] = hint.format(cid=cid)
+                added += 1
+            t = w.get("timeout")
+            if t is None or float(t) < 60:
+                w["timeout"] = PACK.manual_timeout
     return added
 
 
@@ -269,8 +260,9 @@ def derive_cleanup(case: dict) -> int:
     if not isinstance(defs, dict):
         return 0
     steps = defs.get("steps") or []
-    blob = "\n".join(str(st.get("frame") or "") for st in steps)
-    await_actions = {str((st.get("await") or {}).get("action") or "") for st in steps}
+    blob = "\n".join(str(a.get("frame") or "") for st in steps for a in (st.get("do") or []))
+    await_actions = {str(w.get("action") or "") for st in steps
+                     for w in (st.get("wait") or []) if w.get("reply_to") is None}
 
     cleanup = list(defs.get("cleanup") or [])
 
@@ -279,24 +271,12 @@ def derive_cleanup(case: dict) -> int:
             return
         cleanup.append(frame)
 
-    if is_v2():
-        # 2.0.1 的交易是 TransactionEvent（Started/Ended），远程控制是 Request*Transaction
-        starts_charging = "RequestStartTransaction" in blob or "TransactionEvent" in await_actions
-        verifies_local_stop = any(
-            str((st.get("await") or {}).get("action") or "") == "TransactionEvent"
-            and str(((st.get("await") or {}).get("match") or {}).get("eventType")) == "Ended"
-            for st in steps)
-        if starts_charging and not verifies_local_stop:
-            # 2.0.1 的 transactionId 是字符串，占位符要加引号
-            add("RequestStopTransaction",
-                '[2,"CLN-TX","RequestStopTransaction",{"transactionId":"<RUN_TRANSACTION_ID>"}]')
-    else:
-        # 只有"本用例启动的充电"才收尾；只观察已有充电、或正在验证本地停止的，不插手
-        starts_charging = "RemoteStartTransaction" in blob or "StartTransaction" in await_actions
-        verifies_local_stop = "StopTransaction" in await_actions
-        if starts_charging and not verifies_local_stop:
-            add("RemoteStopTransaction",
-                '[2,"CLN-TX","RemoteStopTransaction",{"transactionId":<RUN_TRANSACTION_ID>}]')
+    # 只有"本用例启动的充电"才收尾；只观察已有充电、或正在验证本地停止的，不插手
+    starts_charging = (any(a in blob for a in PACK.start_in_blob)
+                       or any(a in await_actions for a in PACK.start_waits))
+    if starts_charging and not PACK.local_stop(steps) and PACK.stop_cleanup:
+        action, frame = PACK.stop_cleanup
+        add(action, frame)
     if "SetChargingProfile" in blob:
         add("ClearChargingProfile", '[2,"CLN-PROF","ClearChargingProfile",{}]')
     if "ReserveNow" in blob:          # 用例自己取消过也再加一道，防止中途失败留下预约
@@ -320,10 +300,12 @@ def step_defs_errors(case: dict) -> list[str]:
         return []
     out = [f"步骤定义 {e}" for e in validate_step_defs(defs)]
     for i, st in enumerate((defs.get("steps") or []) if isinstance(defs, dict) else [], 1):
-        if isinstance(st, dict) and str(st.get("frame") or "").strip():
-            problem = frame_problem(str(st["frame"]))
-            if problem:
-                out.append(f"步骤定义第 {i} 条 frame: {problem}")
+        for ai, act in enumerate((st.get("do") or []) if isinstance(st, dict) else [], 1):
+            frame = str(act.get("frame") or "").strip()
+            if frame:
+                problem = frame_problem(frame)
+                if problem:
+                    out.append(f"步骤定义第 {i} 条第 {ai} 个 do 的 frame: {problem}")
     return out
 
 
@@ -338,7 +320,9 @@ def _conf_match_declared(case: dict) -> bool:
     defs = case.get("step_defs")
     if not isinstance(defs, dict):
         return False
-    return any(isinstance(s, dict) and s.get("match") for s in (defs.get("steps") or []))
+    return any(w.get("reply_to") is not None and w.get("match")
+               for s in (defs.get("steps") or []) if isinstance(s, dict)
+               for w in (s.get("wait") or []))
 
 
 def _step_gaps(case: dict) -> list[str]:
@@ -346,7 +330,7 @@ def _step_gaps(case: dict) -> list[str]:
     steps = str(case.get("steps", ""))
     acts = _actions(case)
     out = []
-    query_action = "GetVariables" if is_v2() else "GetCompositeSchedule"
+    query_action = PACK.query_action
     if any(w in steps for w in ("查询", "复核", "对比")) and query_action not in acts \
             and "GetLocalListVersion" not in acts:
         out.append(f"步骤要求查询/复核，但报文里没有 {query_action}")
@@ -360,19 +344,6 @@ def _step_gaps(case: dict) -> list[str]:
 # 矩阵定义"协议允许哪些取值"；profile 只能在其中收窄，不能放宽。
 # 这条约束让"按固件定制"不会变成"把断言改绿"。
 
-MATRIX_PATH = Path(__file__).resolve().parent.parent / "references" / "conformance-matrix.json"
-
-
-def load_matrix() -> dict:
-    try:
-        return json.loads(MATRIX_PATH.read_text("utf-8"))
-    except Exception:
-        return {}
-
-
-MATRIX = load_matrix()
-
-
 def _frame_action(frame: str) -> str:
     try:
         parsed = json.loads(substitute(str(frame)))
@@ -384,17 +355,23 @@ def _frame_action(frame: str) -> str:
 
 
 def _iter_matches(case: dict):
-    """(action, match, where)：本次用例所有 match 与 await.match"""
+    """(action, match, where)：本次用例所有 wait 上的 match"""
     defs = case.get("step_defs") or {}
     for step in defs.get("steps") or []:
         if not isinstance(step, dict):
             continue
         no = step.get("no")
-        if isinstance(step.get("match"), dict):
-            yield _frame_action(step.get("frame") or ""), step["match"], f"步骤 {no}"
-        aw = step.get("await")
-        if isinstance(aw, dict) and isinstance(aw.get("match"), dict):
-            yield str(aw.get("action") or ""), aw["match"], f"步骤 {no} 的 await"
+        actions_list = step.get("do") or []
+        for w in step.get("wait") or []:
+            if not isinstance(w, dict) or not isinstance(w.get("match"), dict):
+                continue
+            if w.get("reply_to") is not None:
+                idx = int(w["reply_to"])
+                frame = (actions_list[idx].get("frame") if idx < len(actions_list) else "") or ""
+                yield _frame_action(frame), w["match"], f"步骤 {no} 的应答", "response"
+            else:
+                yield (str(w.get("action") or ""), w["match"],
+                       f"步骤 {no} 的等待", "request")
 
 
 def _as_str(value) -> str:
@@ -405,12 +382,11 @@ def matrix_problems(case: dict) -> tuple[list[str], list[str]]:
     """按矩阵校验用例里断言的取值：不许出现协议外的值"""
     tag = str(case.get("case_id") or "?")
     errors, warnings = [], []
-    if is_v2():
-        # 一致性矩阵目前只覆盖 1.6；2.0.1 的断言依据写在各用例的“判定依据”列
-        return errors, warnings
-    actions = MATRIX.get("actions") or {}
-    for action, match, where in _iter_matches(case):
-        fields = actions.get(action)
+    responses = (PACK.matrix or {}).get("actions") or {}
+    requests = (PACK.matrix or {}).get("requests") or {}
+    for action, match, where, direction in _iter_matches(case):
+        table = responses if direction == "response" else requests
+        fields = table.get(action)
         for field, want in match.items():
             if field.startswith("$"):
                 continue
@@ -461,7 +437,7 @@ def profile_tag(profile: dict) -> str:
     name = str((profile or {}).get("name") or "").strip()
     if name:
         return name
-    base = "OCPP-2.0.1" if is_v2() else "OCPP-1.6J"
+    base = PACK.profile_base
     device = str((profile or {}).get("device") or "").strip()
     return f"{base}-{device}" if device else base
 
@@ -481,8 +457,8 @@ def apply_profile(spec: dict) -> tuple[list[str], list[str]]:
     if not str(profile.get("basis") or "").strip():
         errors.append("profile 缺少 basis：每条放宽都要能说出依据来源")
 
-    actions = MATRIX.get("actions") or {}
-    frozen = set(MATRIX.get("must_not_relax") or [])
+    actions = (PACK.matrix or {}).get("actions") or {}
+    frozen = set((PACK.matrix or {}).get("must_not_relax") or [])
     sets = profile.get("status_sets") or {}
     if not isinstance(sets, dict):
         errors.append("profile.status_sets 必须是对象")
@@ -525,7 +501,7 @@ def apply_profile(spec: dict) -> tuple[list[str], list[str]]:
         if unsupported:
             used = {_frame_action(m) for m in (case.get("messages") or [])
                     if isinstance(m, str)}
-            used |= {a for a, _, _ in _iter_matches(case) if a}
+            used |= {a for a, _, _, _ in _iter_matches(case) if a}
             hit = used & set(unsupported)
             if hit:
                 errors.append(
@@ -536,14 +512,25 @@ def apply_profile(spec: dict) -> tuple[list[str], list[str]]:
         for step in defs.get("steps") or []:
             if not isinstance(step, dict):
                 continue
-            action = _frame_action(step.get("frame") or "")
-            if isinstance(step.get("match"), dict):
-                for field in list(step["match"]):
+            do_list = step.get("do") or []
+            for w in step.get("wait") or []:
+                if not isinstance(w, dict) or not isinstance(w.get("match"), dict):
+                    continue
+                if w.get("reply_to") is not None:
+                    idx = int(w["reply_to"])
+                    frame = (do_list[idx].get("frame") if idx < len(do_list) else "") or ""
+                    action = _frame_action(frame)
+                else:
+                    action = str(w.get("action") or "")
+                    if action not in (actions or {}) and "." not in action:
+                        # 等待桩主动上报的报文没有矩阵条目，不做收窄
+                        continue
+                for field in list(w["match"]):
                     key = f"{action}.{field}"
                     if key in sets:
-                        before = step["match"][field]
+                        before = w["match"][field]
                         after = _narrow(before, sets[key])
-                        step["match"][field] = after
+                        w["match"][field] = after
                         if after != before:
                             # 白名单条目：谁、从什么收窄到什么、依据是什么
                             step.setdefault("deviations", []).append({
@@ -554,35 +541,16 @@ def apply_profile(spec: dict) -> tuple[list[str], list[str]]:
                                 "basis": basis,
                                 "device": device,
                             })
-            aw = step.get("await")
-            if isinstance(aw, dict) and isinstance(aw.get("match"), dict):
-                a_action = str(aw.get("action") or "")
-                if a_action not in (actions or {}) and "." not in a_action:
-                    # 等待桩主动上报的报文没有矩阵条目，不做收窄
-                    continue
-                for field in list(aw["match"]):
-                    key = f"{a_action}.{field}"
-                    if key in sets:
-                        before = aw["match"][field]
-                        after = _narrow(before, sets[key])
-                        aw["match"][field] = after
-                        if after != before:
-                            step.setdefault("deviations", []).append({
-                                "field": field,
-                                "action": a_action,
-                                "from": (before or {}).get("$in"),
-                                "to": (after or {}).get("$in"),
-                                "basis": basis,
-                                "device": device,
-                            })
     return errors, warnings
 
 
 def validate(spec: dict) -> tuple[list[str], list[str], list[dict], list[dict]]:
-    global _PROTOCOL
+    global _PROTOCOL, PACK
     _PROTOCOL = str((spec or {}).get("protocol") or "1.6") if isinstance(spec, dict) else "1.6"
-    if _PROTOCOL not in ("1.6", "2.0.1"):
-        return [f"protocol 只能是 1.6 或 2.0.1（当前 {_PROTOCOL}）"], [], [], []
+    try:
+        PACK = load_pack(_PROTOCOL)
+    except KeyError as e:
+        return [str(e).strip("'\"")], [], [], []
     errors, warnings = [], []
     prof_errors, prof_warnings = apply_profile(spec)
     errors.extend(prof_errors)
@@ -653,6 +621,8 @@ def validate(spec: dict) -> tuple[list[str], list[str], list[dict], list[dict]]:
             elif frame_problem(m):
                 errors.append(f"{tag} 准备报文第 {j} 条：{frame_problem(m)}")
 
+        if not isinstance(c.get("step_defs"), dict) or not (c.get("step_defs") or {}).get("steps"):
+            errors.append(f"{tag}: 缺少步骤定义（v3 必填）：每条用例至少要写一个 do 或 wait")
         STATS["merged"] += merge_prepare_into_steps(c)
         if auto_require and derive_require(c):
             STATS["require"] += 1
@@ -662,6 +632,15 @@ def validate(spec: dict) -> tuple[list[str], list[str], list[dict], list[dict]]:
             STATS["cleanup"] += derive_cleanup(c)
         for err in step_defs_errors(c):
             errors.append(f"{tag}: {err}")
+        wrong = sorted(_actions(c) & set(PACK.forbidden_actions))
+        if wrong and c.get("allow_foreign_actions"):
+            warnings.append(
+                f"{tag}: 故意使用跨协议动作 {', '.join(wrong)}（allow_foreign_actions=true，"
+                f"仅用于验证平台拒绝行为）")
+        elif wrong:
+            errors.append(
+                f"{tag}: 用了 {', '.join(wrong)}，这些动作不属于 {PACK.label}"
+                f"（写错协议？确实要测平台拒绝时加 allow_foreign_actions=true）")
         m_errors, m_warnings = matrix_problems(c)
         errors.extend(m_errors)
         warnings.extend(m_warnings)

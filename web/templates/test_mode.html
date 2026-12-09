@@ -89,11 +89,13 @@
   .step-state.done { color:var(--ok); }
   .step-state.failed { color:var(--danger); }
   .step-state.skipped { color:var(--warn); }
-  .step-kind { flex-shrink:0; font-size:11px; font-weight:700; width:18px; height:18px;
-               border-radius:4px; display:inline-flex; align-items:center; justify-content:center; }
-  .step-kind.kA { background:rgba(110,168,255,.16); color:var(--sky); }
-  .step-kind.kB { background:rgba(251,191,36,.15); color:var(--warn); }
-  .step-kind.kC { background:rgba(167,139,250,.16); color:#c4b5fd; }
+  .step-kind { flex-shrink:0; font-size:11px; font-weight:700; min-width:18px; height:18px;
+               padding:0 4px; border-radius:4px; display:inline-flex;
+               align-items:center; justify-content:center; }
+  .step-kind.kdo { background:rgba(110,168,255,.16); color:var(--sky); }
+  .step-kind.kboth { background:rgba(251,191,36,.15); color:var(--warn); }
+  .step-kind.kwait { background:rgba(167,139,250,.16); color:#c4b5fd; }
+  .step-kind.kobserve { background:rgba(148,163,184,.14); color:var(--dim); }
   .step-sub { color:var(--dim); font-size:11px; margin-left:4px; }
   .test-result { padding:10px 14px; border-radius:8px; font-size:14px; font-weight:600; margin:10px 0; }
   .test-result.ok { background:rgba(52,211,153,.12); color:var(--ok); border:1px solid rgba(52,211,153,.4); }
@@ -435,7 +437,8 @@ function renderCaseDetail() {
   const resultEl = document.getElementById('test-result');
   if (resultEl) { resultEl.style.display = 'none'; resultEl.textContent = ''; }
   fillTemplateSelect();
-  const firstFrame = (state.plan.find(s => s.frame) || {}).frame || (c.message || '');
+  const firstStep = state.plan.find(s => (s.do || []).some(a => a.frame)) || {};
+  const firstFrame = ((firstStep.do || [])[0] || {}).frame || (c.message || '');
   setMessageSource(firstFrame, true);
   renderStepPlan();
   updateEditorForStep();
@@ -486,12 +489,15 @@ function renderStepPlan() {
     const active = i === state.stepIndex && state.autoRunning;
     const cls = active ? 'active-step-row' : (st === 'done' ? 'done-step-row' : '');
     const label = STEP_STATE_TEXT[st] || (active ? '执行中…' : '等待');
-    const kind = s.kind || 'A';
-    const kindTitle = kind === 'A' ? '平台主动：发完按应答/间隔推进'
-      : kind === 'B' ? '平台主动+触发等待：发完等桩主动请求' : '桩主动：等待指定请求后推进';
+    const mode = s.mode || ((s.do || []).length
+      ? ((s.wait || []).length ? 'both' : 'do')
+      : ((s.wait || []).length ? 'wait' : 'observe'));
+    const modeText = {do:'发', both:'发+等', wait:'等', observe:'观察'}[mode] || '发';
+    const modeTitle = {do:'只发送，不等待', both:'发送并等待',
+      wait:'只等待，不发送', observe:'人工观察/等待'}[mode] || '';
     return `<div class="step-row ${cls}">
       <span class="step-no">${st === 'done' ? '✓' : s.no}</span>
-      <span class="step-kind k${kind}" title="${kindTitle}">${kind}</span>
+      <span class="step-kind k${mode}" title="${modeTitle}">${modeText}</span>
       <span class="step-text">${escapeHtml(s.text)}<span class="step-sub">· ${escapeHtml(s.extraText || s.stageText || '')}</span></span>
       <span class="step-state ${st || ''}">${label}</span>
     </div>`;
@@ -506,9 +512,10 @@ function updateEditorForStep() {
       ? `当前步骤 ${s.no}/${state.plan.length}${state.autoRunning ? '（自动执行中）' : ''}`
       : '';
   }
-  if (s && s.frame) {
+  const firstFrame = s && (s.do || []).map(a => a.frame).find(Boolean);
+  if (firstFrame) {
     state.uidOverride = null;
-    setMessageSource(s.frame, false);
+    setMessageSource(firstFrame, false);
   }
 }
 
@@ -600,6 +607,34 @@ async function waitRequest(matcher, timeoutMs, policy, sinceSeq) {
     payloadMatches(m.payload, matcher.match));
 }
 
+// 非阻塞查询（缺席断言用）：只查当前已有的报文，不等待
+async function findMessages(beforeSeq, predicate) {
+  const data = await fetchLastMessages();
+  const msgs = data.messages || [];
+  for (const m of msgs) {
+    const p = m.payload || {};
+    if (p && p.transactionId != null) state.runTxId = String(p.transactionId);
+    if (m.seq > beforeSeq && predicate(m)) {
+      return {seq:m.seq, ts:Date.parse(m.ts_iso) || Date.now()};
+    }
+  }
+  return null;
+}
+
+async function findConf(matcher, sinceSeq) {
+  const action = matcher && matcher.action;
+  const match = (matcher && matcher.match) || {};
+  return findMessages(sinceSeq, m => isResultMsg(m) && (!action || msgActionName(m) === action)
+    && payloadMatches(m.payload, match));
+}
+
+async function findRequest(matcher, sinceSeq) {
+  const action = matcher && matcher.action;
+  const match = (matcher && matcher.match) || {};
+  return findMessages(sinceSeq, m => isCallMsg(m) && msgActionName(m) === action
+    && payloadMatches(m.payload, match));
+}
+
 function makeRunnerIO() {
   return {
     isRunning:() => state.autoRunning,
@@ -613,6 +648,8 @@ function makeRunnerIO() {
     },
     waitConf,
     waitRequest,
+    findConf,
+    findRequest,
     sleep,
     now:() => Date.now(),};
 }

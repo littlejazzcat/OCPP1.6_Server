@@ -85,7 +85,7 @@ class TestCase(Base):
     name: Mapped[str] = mapped_column(String(255), default="", comment="用例名称")
     precondition: Mapped[str] = mapped_column(Text, default="", comment="前置条件")
     steps: Mapped[str] = mapped_column(Text, default="", comment="操作步骤")
-    step_defs: Mapped[str] = mapped_column(Text, default="", comment="结构化步骤定义（JSON：stage/kind/advance_on/await/超时）")
+    step_defs: Mapped[str] = mapped_column(Text, default="", comment="结构化步骤定义（JSON v3：stage/do/wait/超时）")
     prepare_message: Mapped[str] = mapped_column(Text, default="", comment="准备报文（测试前下发的报文）")
     message: Mapped[str] = mapped_column(Text, default="", comment="下发报文，多帧按行分隔")
     expect: Mapped[str] = mapped_column(Text, default="", comment="预期应答（关键返回值）")

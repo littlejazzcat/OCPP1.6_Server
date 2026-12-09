@@ -5,24 +5,78 @@
   "auto_manual": true,
   "auto_cleanup": true,
   "help": [
-    ["用途", "OCPP 2.0.1 薄层测试用例（测试模式页面 → 「导入测试用例」）；被测桩必须是 ocpp2.0.1 子协议连上来的"],
-    ["覆盖范围", "平台→桩的下行命令与其应答：远程控制、设备模型、智能充电、预约、固件日志、协议边界"],
-    ["不在范围", "2.0.1 的状态机（NotifyReport/NotifyChargingLimit/证书链）只透传不推进，本表不设断言"],
-    ["支持格式", "本文件（.xlsx），或另存为 .csv；两种都能直接导入"],
-    ["导入规则", "按“编号”覆盖更新；文件中没有的旧用例不会被删除；步骤定义语义错误会拒绝整份文件"],
-    ["文件上限", "导入文件不超过 100 MB（OCPP_TEST_IMPORT_MAX_MB 可调）"],
-    ["准备报文", "旧格式：测试前清场/造数据的报文（可多行）。新格式请写进“步骤定义”的 setup 步骤"],
-    ["下发报文", "正式测试报文；一行一条，旧格式用例按“步骤”启发式匹配"],
-    ["预期应答", "关键返回值（Accepted / Rejected / Unknown）；要在运行时比对，必须落到步骤的 match 上"],
-    ["等待(秒)", "观察/等待类步骤的等待时长，必须是整数；1.5 / 45s 等写法会被导入拒绝"],
-    ["步骤定义(JSON)", "可选。声明式步骤状态机：stage / kind(A/B/C) / advance_on / interval / await / 超时"],
-    ["A 类", "平台主动独立型：发完按 advance_on=conf 等应答，或 advance_on=interval 按间隔推进"],
-    ["B 类", "平台主动触发等待型：先发 frame 并等 conf，再等待桩主动请求（await.action + match）"],
-    ["C 类", "桩主动被动等待型：不带 frame，等待桩主动请求后推进"],
-    ["match 写法", "精确值 / {\"$in\":[...]} 协议允许多种 / {\"$exists\":true} 必填字段存在 / {\"$elem\":{...}} 数组里至少一个元素满足"],
-    ["2.0.1 差异", "交易走 TransactionEvent（Started/Ended），远程启动是 RequestStartTransaction，枪口号是 evseId，交易号是字符串"],
-    ["收尾", "下发过曲线自动补 ClearChargingProfile；启动过交易自动补 RequestStopTransaction（交易号取本用例内桩上报的）"],
-    ["判定依据", "2.0.1 报文结构以 ocpp 库的 v201 schema 为准；应答取值以 CP Studio 参考实现为准，逐条写在“判定依据”列"]
+    [
+      "用途",
+      "OCPP 2.0.1 薄层测试用例（测试模式页面 → 「导入测试用例」）；被测桩必须是 ocpp2.0.1 子协议连上来的"
+    ],
+    [
+      "覆盖范围",
+      "平台→桩的下行命令与其应答：远程控制、设备模型、智能充电、预约、固件日志、协议边界"
+    ],
+    [
+      "不在范围",
+      "2.0.1 的状态机（NotifyReport/NotifyChargingLimit/证书链）只透传不推进，本表不设断言"
+    ],
+    [
+      "支持格式",
+      "本文件（.xlsx），或另存为 .csv；两种都能直接导入"
+    ],
+    [
+      "导入规则",
+      "按“编号”覆盖更新；文件中没有的旧用例不会被删除；步骤定义语义错误会拒绝整份文件"
+    ],
+    [
+      "文件上限",
+      "导入文件不超过 100 MB（OCPP_TEST_IMPORT_MAX_MB 可调）"
+    ],
+    [
+      "准备报文",
+      "旧格式：测试前清场/造数据的报文（可多行）。新格式请写进“步骤定义”的 setup 步骤"
+    ],
+    [
+      "下发报文",
+      "正式测试报文；一行一条，旧格式用例按“步骤”启发式匹配"
+    ],
+    [
+      "预期应答",
+      "关键返回值（Accepted / Rejected / Unknown）；要在运行时比对，必须落到步骤的 match 上"
+    ],
+    [
+      "等待(秒)",
+      "观察/等待类步骤的等待时长，必须是整数；1.5 / 45s 等写法会被导入拒绝"
+    ],
+    [
+      "步骤定义(JSON)",
+      "可选。声明式步骤状态机：stage / kind(A/B/C) / advance_on / interval / await / 超时"
+    ],
+    [
+      "A 类",
+      "平台主动独立型：发完按 advance_on=conf 等应答，或 advance_on=interval 按间隔推进"
+    ],
+    [
+      "B 类",
+      "平台主动触发等待型：先发 frame 并等 conf，再等待桩主动请求（await.action + match）"
+    ],
+    [
+      "C 类",
+      "桩主动被动等待型：不带 frame，等待桩主动请求后推进"
+    ],
+    [
+      "match 写法",
+      "精确值 / {\"$in\":[...]} 协议允许多种 / {\"$exists\":true} 必填字段存在 / {\"$elem\":{...}} 数组里至少一个元素满足"
+    ],
+    [
+      "2.0.1 差异",
+      "交易走 TransactionEvent（Started/Ended），远程启动是 RequestStartTransaction，枪口号是 evseId，交易号是字符串"
+    ],
+    [
+      "收尾",
+      "下发过曲线自动补 ClearChargingProfile；启动过交易自动补 RequestStopTransaction（交易号取本用例内桩上报的）"
+    ],
+    [
+      "判定依据",
+      "2.0.1 报文结构以 ocpp 库的 v201 schema 为准；应答取值以 CP Studio 参考实现为准，逐条写在“判定依据”列"
+    ]
   ],
   "cases": [
     {
@@ -34,7 +88,9 @@
       "precondition": "桩已用 ocpp2.0.1 连接并注册；1 号枪空闲，无进行中的交易",
       "steps": "1) 下发 Reset type=Immediate；2) 记录应答；3) 核对 status 取值",
       "prepare": [],
-      "messages": ["[2,\"OC2-RC-01\",\"Reset\",{\"type\":\"Immediate\"}]"],
+      "messages": [
+        "[2,\"OC2-RC-01\",\"Reset\",{\"type\":\"Immediate\"}]"
+      ],
       "expect": "Accepted / Rejected",
       "wait_seconds": 0,
       "expected": "收到 CALLRESULT，status ∈ {Accepted, Rejected}",
@@ -42,12 +98,35 @@
       "step_defs": {
         "conf_timeout": 10,
         "setup_on_fail": "abort",
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 Reset type=Immediate 并核对 status",
-           "frame": "[2,\"OC2-RC-01\",\"Reset\",{\"type\":\"Immediate\"}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 Reset type=Immediate 并核对 status",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-01\",\"Reset\",{\"type\":\"Immediate\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -60,19 +139,44 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲",
       "steps": "1) 下发 Reset type=OnIdle；2) 记录应答；3) 核对 status 取值",
       "prepare": [],
-      "messages": ["[2,\"OC2-RC-02\",\"Reset\",{\"type\":\"OnIdle\"}]"],
+      "messages": [
+        "[2,\"OC2-RC-02\",\"Reset\",{\"type\":\"OnIdle\"}]"
+      ],
       "expect": "Accepted / Rejected",
       "wait_seconds": 0,
       "expected": "收到 CALLRESULT，status ∈ {Accepted, Rejected}",
       "criteria": "OCPP 2.0.1 OnIdle 表示等当前交易结束后再重启，应答仍是 ResetStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 Reset type=OnIdle",
-           "frame": "[2,\"OC2-RC-02\",\"Reset\",{\"type\":\"OnIdle\"}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 Reset type=OnIdle",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-02\",\"Reset\",{\"type\":\"OnIdle\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -85,19 +189,45 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲",
       "steps": "1) 下发 TriggerMessage requestedMessage=StatusNotification，evse.id=1；2) 记录应答；3) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-RC-03\",\"TriggerMessage\",{\"requestedMessage\":\"StatusNotification\",\"evse\":{\"id\":1}}]"],
+      "messages": [
+        "[2,\"OC2-RC-03\",\"TriggerMessage\",{\"requestedMessage\":\"StatusNotification\",\"evse\":{\"id\":1}}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "收到 CALLRESULT，status ∈ {Accepted, Rejected, NotImplemented}；参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 TriggerMessageRequest.requestedMessage 必填、evse 可选；应答 TriggerMessageStatusEnumType(Accepted|Rejected|NotImplemented)",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 TriggerMessage(StatusNotification)",
-           "frame": "[2,\"OC2-RC-03\",\"TriggerMessage\",{\"requestedMessage\":\"StatusNotification\",\"evse\":{\"id\":1}}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected", "NotImplemented"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 TriggerMessage(StatusNotification)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-03\",\"TriggerMessage\",{\"requestedMessage\":\"StatusNotification\",\"evse\":{\"id\":1}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected",
+                      "NotImplemented"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -110,19 +240,45 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲",
       "steps": "1) 下发 ChangeAvailability operationalStatus=Operative，evse.id=1；2) 记录应答；3) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-RC-04\",\"ChangeAvailability\",{\"operationalStatus\":\"Operative\",\"evse\":{\"id\":1,\"connectorId\":1}}]"],
+      "messages": [
+        "[2,\"OC2-RC-04\",\"ChangeAvailability\",{\"operationalStatus\":\"Operative\",\"evse\":{\"id\":1,\"connectorId\":1}}]"
+      ],
       "expect": "Accepted / Rejected / Scheduled",
       "wait_seconds": 0,
       "expected": "收到 CALLRESULT，status ∈ {Accepted, Rejected, Scheduled}",
       "criteria": "OCPP 2.0.1 ChangeAvailabilityRequest 必填 operationalStatus，evse 用对象 {id, connectorId}；应答 ChangeAvailabilityStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 ChangeAvailability(Operative)",
-           "frame": "[2,\"OC2-RC-04\",\"ChangeAvailability\",{\"operationalStatus\":\"Operative\",\"evse\":{\"id\":1,\"connectorId\":1}}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected", "Scheduled"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 ChangeAvailability(Operative)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-04\",\"ChangeAvailability\",{\"operationalStatus\":\"Operative\",\"evse\":{\"id\":1,\"connectorId\":1}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected",
+                      "Scheduled"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -135,19 +291,46 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲，无进行中的交易",
       "steps": "1) 下发 UnlockConnector evseId=1 connectorId=1；2) 记录应答；3) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-RC-05\",\"UnlockConnector\",{\"evseId\":1,\"connectorId\":1}]"],
+      "messages": [
+        "[2,\"OC2-RC-05\",\"UnlockConnector\",{\"evseId\":1,\"connectorId\":1}]"
+      ],
       "expect": "Unlocked",
       "wait_seconds": 0,
-      "expected": "收到 CALLRESULT，status ∈ {Unlocked, UnlockFailed, OngoingAuthorizedTransaction, NotSupported}；空闲枪应为 Unlocked",
+      "expected": "收到 CALLRESULT，status ∈ {Unlocked, UnlockFailed, OngoingAuthorizedTransaction, UnknownConnector}；空闲枪应为 Unlocked",
       "criteria": "OCPP 2.0.1 UnlockConnectorRequest 必填 evseId + connectorId；充电中解锁按实现应回 UnlockFailed（参考实现 cp/engine.py:_dynamic_reply_v2）",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 UnlockConnector(evse1/connector1)",
-           "frame": "[2,\"OC2-RC-05\",\"UnlockConnector\",{\"evseId\":1,\"connectorId\":1}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Unlocked", "UnlockFailed", "OngoingAuthorizedTransaction", "NotSupported"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 UnlockConnector(evse1/connector1)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-05\",\"UnlockConnector\",{\"evseId\":1,\"connectorId\":1}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Unlocked",
+                      "UnlockFailed",
+                      "OngoingAuthorizedTransaction",
+                      "UnknownConnector"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -160,7 +343,9 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲（未插枪、无交易）",
       "steps": "1) 下发 RequestStartTransaction（remoteStartId=1、evseId=1、idToken）；2) 核对应答为 Accepted；3) 等待桩上报 TransactionEvent eventType=Started",
       "prepare": [],
-      "messages": ["[2,\"OC2-RC-06\",\"RequestStartTransaction\",{\"remoteStartId\":1,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-1\",\"type\":\"ISO14443\"}}]"],
+      "messages": [
+        "[2,\"OC2-RC-06\",\"RequestStartTransaction\",{\"remoteStartId\":1,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-1\",\"type\":\"ISO14443\"}}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "应答 status=Accepted，且随后收到 TransactionEvent(Started)，其 transactionInfo.transactionId 非空",
@@ -168,13 +353,44 @@
       "step_defs": {
         "conf_timeout": 10,
         "budget_seconds": 120,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "B", "advance_on": "request",
-           "text": "下发 RequestStartTransaction 并等待 TransactionEvent(Started)",
-           "frame": "[2,\"OC2-RC-06\",\"RequestStartTransaction\",{\"remoteStartId\":1,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-1\",\"type\":\"ISO14443\"}}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}},
-           "await": {"action": "TransactionEvent", "match": {"eventType": "Started"}, "timeout": 60, "on_timeout": "fail"}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 RequestStartTransaction 并等待 TransactionEvent(Started)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-06\",\"RequestStartTransaction\",{\"remoteStartId\":1,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-1\",\"type\":\"ISO14443\"}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              },
+              {
+                "source": "ocpp",
+                "action": "TransactionEvent",
+                "match": {
+                  "eventType": "Started"
+                },
+                "on_timeout": "fail",
+                "timeout": 60
+              }
+            ]
+          }
         ]
       }
     },
@@ -198,19 +414,65 @@
       "step_defs": {
         "conf_timeout": 10,
         "budget_seconds": 180,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "setup", "kind": "B", "advance_on": "request",
-           "text": "造一笔进行中的交易",
-           "frame": "[2,\"OC2-RC-07-S\",\"RequestStartTransaction\",{\"remoteStartId\":11,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-2\",\"type\":\"ISO14443\"}}]",
-           "conf_timeout": 10, "on_timeout": "abort",
-           "match": {"status": "Accepted"},
-           "await": {"action": "TransactionEvent", "match": {"eventType": "Started"}, "timeout": 60, "on_timeout": "abort"}},
-          {"no": 2, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "再次下发 RequestStartTransaction，应被拒",
-           "frame": "[2,\"OC2-RC-07\",\"RequestStartTransaction\",{\"remoteStartId\":12,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-3\",\"type\":\"ISO14443\"}}]",
-           "interval": {"mode": "dynamic", "seconds": 1},
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": "Rejected"}}
+          {
+            "no": 1,
+            "stage": "setup",
+            "text": "造一笔进行中的交易",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-07-S\",\"RequestStartTransaction\",{\"remoteStartId\":11,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-2\",\"type\":\"ISO14443\"}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "abort"
+              },
+              {
+                "source": "ocpp",
+                "action": "TransactionEvent",
+                "match": {
+                  "eventType": "Started"
+                },
+                "on_timeout": "abort",
+                "timeout": 60
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "再次下发 RequestStartTransaction，应被拒",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-07\",\"RequestStartTransaction\",{\"remoteStartId\":12,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-3\",\"type\":\"ISO14443\"}}]",
+                "interval": {
+                  "mode": "dynamic",
+                  "seconds": 1
+                }
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Rejected"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -234,20 +496,79 @@
       "step_defs": {
         "conf_timeout": 10,
         "budget_seconds": 180,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "setup", "kind": "B", "advance_on": "request",
-           "text": "起一笔交易并等 TransactionEvent(Started)",
-           "frame": "[2,\"OC2-RC-08-S\",\"RequestStartTransaction\",{\"remoteStartId\":21,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-4\",\"type\":\"ISO14443\"}}]",
-           "conf_timeout": 10, "on_timeout": "abort",
-           "match": {"status": "Accepted"},
-           "await": {"action": "TransactionEvent", "match": {"eventType": "Started"}, "timeout": 60, "on_timeout": "abort"}},
-          {"no": 2, "stage": "assert", "kind": "B", "advance_on": "request",
-           "text": "用真实交易号下发 RequestStopTransaction 并等 Ended",
-           "frame": "[2,\"OC2-RC-08\",\"RequestStopTransaction\",{\"transactionId\":\"<RUN_TRANSACTION_ID>\"}]",
-           "interval": {"mode": "dynamic", "seconds": 1},
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}},
-           "await": {"action": "TransactionEvent", "match": {"eventType": "Ended"}, "timeout": 60, "on_timeout": "fail"}}
+          {
+            "no": 1,
+            "stage": "setup",
+            "text": "起一笔交易并等 TransactionEvent(Started)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-08-S\",\"RequestStartTransaction\",{\"remoteStartId\":21,\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-4\",\"type\":\"ISO14443\"}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "abort"
+              },
+              {
+                "source": "ocpp",
+                "action": "TransactionEvent",
+                "match": {
+                  "eventType": "Started"
+                },
+                "on_timeout": "abort",
+                "timeout": 60
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "用真实交易号下发 RequestStopTransaction 并等 Ended",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-08\",\"RequestStopTransaction\",{\"transactionId\":\"<RUN_TRANSACTION_ID>\"}]",
+                "interval": {
+                  "mode": "dynamic",
+                  "seconds": 1
+                }
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              },
+              {
+                "source": "ocpp",
+                "action": "TransactionEvent",
+                "match": {
+                  "eventType": "Ended"
+                },
+                "on_timeout": "fail",
+                "timeout": 60
+              }
+            ]
+          }
         ]
       }
     },
@@ -260,25 +581,70 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲，无进行中的交易",
       "steps": "1) 下发 RequestStopTransaction transactionId=NO-SUCH-TX；2) 记录应答；3) 核对 status=Rejected",
       "prepare": [],
-      "messages": ["[2,\"OC2-RC-09\",\"RequestStopTransaction\",{\"transactionId\":\"NO-SUCH-TX\"}]"],
+      "messages": [
+        "[2,\"OC2-RC-09\",\"RequestStopTransaction\",{\"transactionId\":\"NO-SUCH-TX\"}]"
+      ],
       "expect": "Rejected",
       "wait_seconds": 0,
       "expected": "收到 CALLRESULT status=Rejected；连接保持，随后的命令仍能被应答",
       "criteria": "OCPP 2.0.1 停止未知交易应回 Rejected；参考实现 cp/engine.py:_dynamic_reply_v2 比对 transactionId 不等即拒",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 RequestStopTransaction(未知交易号)",
-           "frame": "[2,\"OC2-RC-09\",\"RequestStopTransaction\",{\"transactionId\":\"NO-SUCH-TX\"}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": "Rejected"}},
-          {"no": 2, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "复核连接仍可用：再下发一次 Heartbeat 之外的空命令 ClearCache",
-           "frame": "[2,\"OC2-RC-09-V\",\"ClearCache\",{}]",
-           "interval": {"mode": "dynamic", "seconds": 1},
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 RequestStopTransaction(未知交易号)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-09\",\"RequestStopTransaction\",{\"transactionId\":\"NO-SUCH-TX\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Rejected"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "复核连接仍可用：再下发一次 Heartbeat 之外的空命令 ClearCache",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RC-09-V\",\"ClearCache\",{}]",
+                "interval": {
+                  "mode": "dynamic",
+                  "seconds": 1
+                }
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -291,19 +657,44 @@
       "precondition": "桩已用 ocpp2.0.1 连接；桩上存在 Controller::HeartbeatInterval（默认 60）",
       "steps": "1) 下发 GetVariables 读 Controller::HeartbeatInterval；2) 核对 getVariableResult 第一条的 attributeStatus 与 attributeValue",
       "prepare": [],
-      "messages": ["[2,\"OC2-DEV-01\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"],
+      "messages": [
+        "[2,\"OC2-DEV-01\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "getVariableResult 中至少一条 attributeStatus=Accepted 且 attributeValue=\"60\"",
       "criteria": "OCPP 2.0.1 GetVariablesResponse.getVariableResult 逐条回 attributeStatus；参考实现 cp/engine.py:_v2_variables 内置该变量",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "读 Controller::HeartbeatInterval",
-           "frame": "[2,\"OC2-DEV-01\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"getVariableResult": {"$elem": {"attributeStatus": "Accepted", "attributeValue": "60"}}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "读 Controller::HeartbeatInterval",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-DEV-01\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "getVariableResult": {
+                    "$elem": {
+                      "attributeStatus": "Accepted",
+                      "attributeValue": "60"
+                    }
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -316,19 +707,43 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 GetVariables 读 Controller::NoSuchVariable；2) 核对 attributeStatus",
       "prepare": [],
-      "messages": ["[2,\"OC2-DEV-02\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"NoSuchVariable\"}}]}]"],
+      "messages": [
+        "[2,\"OC2-DEV-02\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"NoSuchVariable\"}}]}]"
+      ],
       "expect": "UnknownVariable",
       "wait_seconds": 0,
       "expected": "getVariableResult 中至少一条 attributeStatus=UnknownVariable，且不带 attributeValue",
       "criteria": "OCPP 2.0.1 GetVariableStatusEnumType 含 UnknownVariable；参考实现 _dynamic_reply_v2 未命中变量表时回 UnknownVariable",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "读不存在的变量",
-           "frame": "[2,\"OC2-DEV-02\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"NoSuchVariable\"}}]}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"getVariableResult": {"$elem": {"attributeStatus": "UnknownVariable"}}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "读不存在的变量",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-DEV-02\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"NoSuchVariable\"}}]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "getVariableResult": {
+                    "$elem": {
+                      "attributeStatus": "UnknownVariable"
+                    }
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -351,19 +766,68 @@
       "criteria": "OCPP 2.0.1 SetVariablesResponse 逐条回 SetVariableStatusEnumType；写后读回是“受理即落状态”的复核，参考实现 _dynamic_reply_v2 写入 _v2_variables",
       "step_defs": {
         "conf_timeout": 10,
-        "cleanup": ["[2,\"CLN-VAR\",\"SetVariables\",{\"setVariableData\":[{\"attributeValue\":\"60\",\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"],
+        "cleanup": [
+          "[2,\"CLN-VAR\",\"SetVariables\",{\"setVariableData\":[{\"attributeValue\":\"60\",\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"
+        ],
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "写 Controller::HeartbeatInterval=46",
-           "frame": "[2,\"OC2-DEV-03\",\"SetVariables\",{\"setVariableData\":[{\"attributeValue\":\"46\",\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"setVariableResult": {"$elem": {"attributeStatus": "Accepted"}}}},
-          {"no": 2, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "读回刚写的值",
-           "frame": "[2,\"OC2-DEV-03-Q\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]",
-           "interval": {"mode": "dynamic", "seconds": 1},
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"getVariableResult": {"$elem": {"attributeStatus": "Accepted", "attributeValue": "46"}}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "写 Controller::HeartbeatInterval=46",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-DEV-03\",\"SetVariables\",{\"setVariableData\":[{\"attributeValue\":\"46\",\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "setVariableResult": {
+                    "$elem": {
+                      "attributeStatus": "Accepted"
+                    }
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "读回刚写的值",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-DEV-03-Q\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]",
+                "interval": {
+                  "mode": "dynamic",
+                  "seconds": 1
+                }
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "getVariableResult": {
+                    "$elem": {
+                      "attributeStatus": "Accepted",
+                      "attributeValue": "46"
+                    }
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -376,19 +840,45 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 GetBaseReport requestId=1 reportBase=FullInventory；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-DEV-04\",\"GetBaseReport\",{\"requestId\":1,\"reportBase\":\"FullInventory\"}]"],
+      "messages": [
+        "[2,\"OC2-DEV-04\",\"GetBaseReport\",{\"requestId\":1,\"reportBase\":\"FullInventory\"}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "收到 CALLRESULT，status ∈ {Accepted, Rejected, NotSupported}；参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 GetBaseReportRequest 必填 requestId + reportBase；应答 GenericDeviceModelStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 GetBaseReport(FullInventory)",
-           "frame": "[2,\"OC2-DEV-04\",\"GetBaseReport\",{\"requestId\":1,\"reportBase\":\"FullInventory\"}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected", "NotSupported"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 GetBaseReport(FullInventory)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-DEV-04\",\"GetBaseReport\",{\"requestId\":1,\"reportBase\":\"FullInventory\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected",
+                      "NotSupported"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -401,19 +891,45 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 GetReport requestId=2 componentCriteria=[Active]；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-DEV-05\",\"GetReport\",{\"requestId\":2,\"componentCriteria\":[\"Active\"]}]"],
+      "messages": [
+        "[2,\"OC2-DEV-05\",\"GetReport\",{\"requestId\":2,\"componentCriteria\":[\"Active\"]}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "收到 CALLRESULT，status ∈ {Accepted, Rejected, NotSupported}；参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 ComponentCriterionEnumType = Active/Available/Enabled/Problem；应答 GenericDeviceModelStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 GetReport(Active)",
-           "frame": "[2,\"OC2-DEV-05\",\"GetReport\",{\"requestId\":2,\"componentCriteria\":[\"Active\"]}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected", "NotSupported"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 GetReport(Active)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-DEV-05\",\"GetReport\",{\"requestId\":2,\"componentCriteria\":[\"Active\"]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected",
+                      "NotSupported"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -436,18 +952,56 @@
       "criteria": "OCPP 2.0.1 SendLocalListRequest 必填 versionNumber + updateType；版本单调不降，参考实现取 max(当前, 新值)",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 Full 名单 version=7",
-           "frame": "[2,\"OC2-DEV-06\",\"SendLocalList\",{\"versionNumber\":7,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idToken\":{\"idToken\":\"OC2-TAG-L\",\"type\":\"ISO14443\"},\"idTokenInfo\":{\"status\":\"Accepted\"}}]}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": "Accepted"}},
-          {"no": 2, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "查询本地名单版本",
-           "frame": "[2,\"OC2-DEV-06-Q\",\"GetLocalListVersion\",{}]",
-           "interval": {"mode": "dynamic", "seconds": 1},
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"versionNumber": 7}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 Full 名单 version=7",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-DEV-06\",\"SendLocalList\",{\"versionNumber\":7,\"updateType\":\"Full\",\"localAuthorizationList\":[{\"idToken\":{\"idToken\":\"OC2-TAG-L\",\"type\":\"ISO14443\"},\"idTokenInfo\":{\"status\":\"Accepted\"}}]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "查询本地名单版本",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-DEV-06-Q\",\"GetLocalListVersion\",{}]",
+                "interval": {
+                  "mode": "dynamic",
+                  "seconds": 1
+                }
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "versionNumber": 7
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -460,19 +1014,39 @@
       "precondition": "桩已用 ocpp2.0.1 连接；本地名单版本 ≥ 0",
       "steps": "1) 下发 SendLocalList Differential version=0；2) 核对 status=VersionMismatch",
       "prepare": [],
-      "messages": ["[2,\"OC2-DEV-07\",\"SendLocalList\",{\"versionNumber\":0,\"updateType\":\"Differential\",\"localAuthorizationList\":[]}]"],
+      "messages": [
+        "[2,\"OC2-DEV-07\",\"SendLocalList\",{\"versionNumber\":0,\"updateType\":\"Differential\",\"localAuthorizationList\":[]}]"
+      ],
       "expect": "VersionMismatch",
       "wait_seconds": 0,
       "expected": "status=VersionMismatch（版本 0 不可能高于当前版本，必判不递增）",
       "criteria": "OCPP 2.0.1 UpdateType 为 Differential 时 versionNumber 必须大于本地版本，否则回 VersionMismatch；取 0 让用例与现场版本无关",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 Differential version=0",
-           "frame": "[2,\"OC2-DEV-07\",\"SendLocalList\",{\"versionNumber\":0,\"updateType\":\"Differential\",\"localAuthorizationList\":[]}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": "VersionMismatch"}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 Differential version=0",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-DEV-07\",\"SendLocalList\",{\"versionNumber\":0,\"updateType\":\"Differential\",\"localAuthorizationList\":[]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "VersionMismatch"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -485,19 +1059,44 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲",
       "steps": "1) 下发 SetChargingProfile evseId=1，profile id=201 limit=16A；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-SCH-01\",\"SetChargingProfile\",{\"evseId\":1,\"chargingProfile\":{\"id\":201,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"id\":1,\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]"],
+      "messages": [
+        "[2,\"OC2-SCH-01\",\"SetChargingProfile\",{\"evseId\":1,\"chargingProfile\":{\"id\":201,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"id\":1,\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "status=Accepted",
       "criteria": "OCPP 2.0.1 ChargingProfileType 必填 id/stackLevel/chargingProfilePurpose/chargingProfileKind/chargingSchedule；应答 ChargingProfileStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 TxDefaultProfile(16A)",
-           "frame": "[2,\"OC2-SCH-01\",\"SetChargingProfile\",{\"evseId\":1,\"chargingProfile\":{\"id\":201,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"id\":1,\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 TxDefaultProfile(16A)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-SCH-01\",\"SetChargingProfile\",{\"evseId\":1,\"chargingProfile\":{\"id\":201,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"id\":1,\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -520,18 +1119,66 @@
       "criteria": "OCPP 2.0.1 ClearChargingProfileRequest 字段可选；应答 ClearChargingProfileStatusEnumType(Accepted|Unknown)",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "setup", "kind": "A", "advance_on": "conf",
-           "text": "先下发一条曲线 id=202",
-           "frame": "[2,\"OC2-SCH-02-S\",\"SetChargingProfile\",{\"evseId\":1,\"chargingProfile\":{\"id\":202,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"id\":2,\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10.0}]}}}]",
-           "conf_timeout": 10, "on_timeout": "abort",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}},
-          {"no": 2, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "按 profileId 清除",
-           "frame": "[2,\"OC2-SCH-02\",\"ClearChargingProfile\",{\"chargingProfileId\":202}]",
-           "interval": {"mode": "dynamic", "seconds": 1},
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Unknown"]}}}
+          {
+            "no": 1,
+            "stage": "setup",
+            "text": "先下发一条曲线 id=202",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-SCH-02-S\",\"SetChargingProfile\",{\"evseId\":1,\"chargingProfile\":{\"id\":202,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"id\":2,\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10.0}]}}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "abort"
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "按 profileId 清除",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-SCH-02\",\"ClearChargingProfile\",{\"chargingProfileId\":202}]",
+                "interval": {
+                  "mode": "dynamic",
+                  "seconds": 1
+                }
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Unknown"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -544,19 +1191,44 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 GetChargingProfiles requestId=3，criteria 为 TxDefaultProfile；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-SCH-03\",\"GetChargingProfiles\",{\"requestId\":3,\"evseId\":1,\"chargingProfile\":{\"chargingProfilePurpose\":\"TxDefaultProfile\"}}]"],
+      "messages": [
+        "[2,\"OC2-SCH-03\",\"GetChargingProfiles\",{\"requestId\":3,\"evseId\":1,\"chargingProfile\":{\"chargingProfilePurpose\":\"TxDefaultProfile\"}}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "status ∈ {Accepted, NoProfiles}；参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 GetChargingProfilesRequest 必填 requestId + chargingProfile 条件对象；应答 GetChargingProfileStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 GetChargingProfiles",
-           "frame": "[2,\"OC2-SCH-03\",\"GetChargingProfiles\",{\"requestId\":3,\"evseId\":1,\"chargingProfile\":{\"chargingProfilePurpose\":\"TxDefaultProfile\"}}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "NoProfiles"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 GetChargingProfiles",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-SCH-03\",\"GetChargingProfiles\",{\"requestId\":3,\"evseId\":1,\"chargingProfile\":{\"chargingProfilePurpose\":\"TxDefaultProfile\"}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "NoProfiles"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -569,19 +1241,44 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲",
       "steps": "1) 下发 GetCompositeSchedule evseId=1 duration=600；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-SCH-04\",\"GetCompositeSchedule\",{\"evseId\":1,\"duration\":600,\"chargingRateUnit\":\"A\"}]"],
+      "messages": [
+        "[2,\"OC2-SCH-04\",\"GetCompositeSchedule\",{\"evseId\":1,\"duration\":600,\"chargingRateUnit\":\"A\"}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "status ∈ {Accepted, Rejected}；参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 GetCompositeScheduleRequest 必填 duration + evseId；应答 GenericStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 GetCompositeSchedule",
-           "frame": "[2,\"OC2-SCH-04\",\"GetCompositeSchedule\",{\"evseId\":1,\"duration\":600,\"chargingRateUnit\":\"A\"}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 GetCompositeSchedule",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-SCH-04\",\"GetCompositeSchedule\",{\"evseId\":1,\"duration\":600,\"chargingRateUnit\":\"A\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -594,19 +1291,47 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲",
       "steps": "1) 下发 ReserveNow id=301，有效期 120 秒，idToken 指定；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-RSV-01\",\"ReserveNow\",{\"id\":301,\"expiryDateTime\":\"<NOW+120s>\",\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-R\",\"type\":\"ISO14443\"}}]"],
+      "messages": [
+        "[2,\"OC2-RSV-01\",\"ReserveNow\",{\"id\":301,\"expiryDateTime\":\"<NOW+120s>\",\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-R\",\"type\":\"ISO14443\"}}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "status ∈ {Accepted, Faulted, Occupied, Rejected, Unavailable}；空闲枪参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 ReserveNowRequest 必填 id/expiryDateTime/idToken；应答 ReserveNowStatusEnumType；有效期取短值，避免污染后续用例",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 ReserveNow(301)",
-           "frame": "[2,\"OC2-RSV-01\",\"ReserveNow\",{\"id\":301,\"expiryDateTime\":\"<NOW+120s>\",\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-R\",\"type\":\"ISO14443\"}}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Faulted", "Occupied", "Rejected", "Unavailable"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 ReserveNow(301)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RSV-01\",\"ReserveNow\",{\"id\":301,\"expiryDateTime\":\"<NOW+120s>\",\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-R\",\"type\":\"ISO14443\"}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Faulted",
+                      "Occupied",
+                      "Rejected",
+                      "Unavailable"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -629,18 +1354,69 @@
       "criteria": "OCPP 2.0.1 CancelReservationRequest 必填 reservationId；应答 CancelReservationStatusEnumType(Accepted|Rejected)",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "setup", "kind": "A", "advance_on": "conf",
-           "text": "先建一条预约 id=302",
-           "frame": "[2,\"OC2-RSV-02-S\",\"ReserveNow\",{\"id\":302,\"expiryDateTime\":\"<NOW+120s>\",\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-R2\",\"type\":\"ISO14443\"}}]",
-           "conf_timeout": 10, "on_timeout": "abort",
-           "match": {"status": {"$in": ["Accepted", "Faulted", "Occupied", "Rejected", "Unavailable"]}}},
-          {"no": 2, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "取消该预约",
-           "frame": "[2,\"OC2-RSV-02\",\"CancelReservation\",{\"reservationId\":302}]",
-           "interval": {"mode": "dynamic", "seconds": 1},
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "setup",
+            "text": "先建一条预约 id=302",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RSV-02-S\",\"ReserveNow\",{\"id\":302,\"expiryDateTime\":\"<NOW+120s>\",\"evseId\":1,\"idToken\":{\"idToken\":\"OC2-TAG-R2\",\"type\":\"ISO14443\"}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Faulted",
+                      "Occupied",
+                      "Rejected",
+                      "Unavailable"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "abort"
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "取消该预约",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-RSV-02\",\"CancelReservation\",{\"reservationId\":302}]",
+                "interval": {
+                  "mode": "dynamic",
+                  "seconds": 1
+                }
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -653,19 +1429,44 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 UpdateFirmware requestId=1，firmware.location 与 retrieveDateTime；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-FW-01\",\"UpdateFirmware\",{\"requestId\":1,\"retries\":1,\"retryInterval\":60,\"firmware\":{\"location\":\"https://example.com/fw.bin\",\"retrieveDateTime\":\"<NOW+1h>\"}}]"],
+      "messages": [
+        "[2,\"OC2-FW-01\",\"UpdateFirmware\",{\"requestId\":1,\"retries\":1,\"retryInterval\":60,\"firmware\":{\"location\":\"https://example.com/fw.bin\",\"retrieveDateTime\":\"<NOW+1h>\"}}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "status ∈ {Accepted, Rejected}；参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 UpdateFirmwareRequest 必填 requestId + firmware{location, retrieveDateTime}；应答 UpdateFirmwareStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 UpdateFirmware",
-           "frame": "[2,\"OC2-FW-01\",\"UpdateFirmware\",{\"requestId\":1,\"retries\":1,\"retryInterval\":60,\"firmware\":{\"location\":\"https://example.com/fw.bin\",\"retrieveDateTime\":\"<NOW+1h>\"}}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 UpdateFirmware",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-FW-01\",\"UpdateFirmware\",{\"requestId\":1,\"retries\":1,\"retryInterval\":60,\"firmware\":{\"location\":\"https://example.com/fw.bin\",\"retrieveDateTime\":\"<NOW+1h>\"}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -678,19 +1479,44 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 GetLog requestId=1 logType=DiagnosticsLog；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-FW-02\",\"GetLog\",{\"logType\":\"DiagnosticsLog\",\"requestId\":1,\"log\":{\"remoteLocation\":\"https://example.com/log\"},\"retries\":1,\"retryInterval\":60}]"],
+      "messages": [
+        "[2,\"OC2-FW-02\",\"GetLog\",{\"logType\":\"DiagnosticsLog\",\"requestId\":1,\"log\":{\"remoteLocation\":\"https://example.com/log\"},\"retries\":1,\"retryInterval\":60}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "status ∈ {Accepted, Rejected}；参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 GetLogRequest 必填 logType/requestId/log{remoteLocation}；应答 LogStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 GetLog",
-           "frame": "[2,\"OC2-FW-02\",\"GetLog\",{\"logType\":\"DiagnosticsLog\",\"requestId\":1,\"log\":{\"remoteLocation\":\"https://example.com/log\"},\"retries\":1,\"retryInterval\":60}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 GetLog",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-FW-02\",\"GetLog\",{\"logType\":\"DiagnosticsLog\",\"requestId\":1,\"log\":{\"remoteLocation\":\"https://example.com/log\"},\"retries\":1,\"retryInterval\":60}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -703,19 +1529,44 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 ClearCache（无字段）；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-FW-03\",\"ClearCache\",{}]"],
+      "messages": [
+        "[2,\"OC2-FW-03\",\"ClearCache\",{}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "status ∈ {Accepted, Rejected}；参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 ClearCacheRequest 无必填字段；应答 ClearCacheStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 ClearCache",
-           "frame": "[2,\"OC2-FW-03\",\"ClearCache\",{}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 ClearCache",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-FW-03\",\"ClearCache\",{}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -728,19 +1579,42 @@
       "precondition": "桩已用 ocpp2.0.1 连接；1 号枪空闲，无进行中的交易",
       "steps": "1) 下发 GetTransactionStatus（不带 transactionId）；2) 核对 ongoingIndicator",
       "prepare": [],
-      "messages": ["[2,\"OC2-FW-04\",\"GetTransactionStatus\",{}]"],
+      "messages": [
+        "[2,\"OC2-FW-04\",\"GetTransactionStatus\",{}]"
+      ],
       "expect": "ongoingIndicator=false",
       "wait_seconds": 0,
       "expected": "ongoingIndicator=false；messagesInQueue 为布尔值",
       "criteria": "OCPP 2.0.1 GetTransactionStatusResponse 两个字段都必有；无交易时 ongoingIndicator 应为 false（参考实现 catalog 默认值）",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 GetTransactionStatus",
-           "frame": "[2,\"OC2-FW-04\",\"GetTransactionStatus\",{}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"ongoingIndicator": false, "messagesInQueue": {"$exists": true}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 GetTransactionStatus",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-FW-04\",\"GetTransactionStatus\",{}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "ongoingIndicator": false,
+                  "messagesInQueue": {
+                    "$exists": true
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -753,19 +1627,46 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 DataTransfer vendorId=com.zouh.test；2) 核对 status",
       "prepare": [],
-      "messages": ["[2,\"OC2-FW-05\",\"DataTransfer\",{\"vendorId\":\"com.zouh.test\",\"messageId\":\"m1\",\"data\":\"{\\\"k\\\":\\\"v\\\"}\"}]"],
+      "messages": [
+        "[2,\"OC2-FW-05\",\"DataTransfer\",{\"vendorId\":\"com.zouh.test\",\"messageId\":\"m1\",\"data\":\"{\\\"k\\\":\\\"v\\\"}\"}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "status ∈ {Accepted, UnknownMessageId, UnknownVendorId, Rejected}；参考实现回 Accepted",
       "criteria": "OCPP 2.0.1 DataTransferRequest 必填 vendorId；应答 DataTransferStatusEnumType",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 DataTransfer",
-           "frame": "[2,\"OC2-FW-05\",\"DataTransfer\",{\"vendorId\":\"com.zouh.test\",\"messageId\":\"m1\",\"data\":\"{\\\"k\\\":\\\"v\\\"}\"}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "UnknownMessageId", "UnknownVendorId", "Rejected"]}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 DataTransfer",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-FW-05\",\"DataTransfer\",{\"vendorId\":\"com.zouh.test\",\"messageId\":\"m1\",\"data\":\"{\\\"k\\\":\\\"v\\\"}\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "UnknownMessageId",
+                      "UnknownVendorId",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -778,21 +1679,42 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 1.6 的 StartTransaction 帧；2) 核对 CALLERROR 的 code",
       "prepare": [],
-      "messages": ["[2,\"OC2-ERR-01\",\"StartTransaction\",{\"connectorId\":1,\"idTag\":\"OC2-TAG-X\",\"meterStart\":0,\"timestamp\":\"<NOW>\"}]"],
+      "messages": [
+        "[2,\"OC2-ERR-01\",\"StartTransaction\",{\"connectorId\":1,\"idTag\":\"OC2-TAG-X\",\"meterStart\":0,\"timestamp\":\"<NOW>\"}]"
+      ],
       "expect": "NotImplemented",
       "wait_seconds": 0,
       "expected": "收到 CALLERROR，code=NotImplemented",
       "criteria": "OCPP 2.0.1 没有 StartTransaction（交易改由 TransactionEvent 表达）；对不认识的 Action 应回 CALLERROR NotImplemented",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 1.6 的 StartTransaction",
-           "frame": "[2,\"OC2-ERR-01\",\"StartTransaction\",{\"connectorId\":1,\"idTag\":\"OC2-TAG-X\",\"meterStart\":0,\"timestamp\":\"<NOW>\"}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"code": "NotImplemented"}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 1.6 的 StartTransaction",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-ERR-01\",\"StartTransaction\",{\"connectorId\":1,\"idTag\":\"OC2-TAG-X\",\"meterStart\":0,\"timestamp\":\"<NOW>\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "code": "NotImplemented"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
-      }
+      },
+      "allow_foreign_actions": true
     },
     {
       "case_id": "OC2-ERR-02",
@@ -803,19 +1725,39 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 action=VendorCustomThing；2) 核对 CALLERROR 的 code",
       "prepare": [],
-      "messages": ["[2,\"OC2-ERR-02\",\"VendorCustomThing\",{\"x\":1}]"],
+      "messages": [
+        "[2,\"OC2-ERR-02\",\"VendorCustomThing\",{\"x\":1}]"
+      ],
       "expect": "NotImplemented",
       "wait_seconds": 0,
       "expected": "收到 CALLERROR，code=NotImplemented",
       "criteria": "OCPP 2.0.1 对未定义的 Action 只能回 NotImplemented；不同厂商的 description 措辞不同，只断言 code",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发未知厂商动作",
-           "frame": "[2,\"OC2-ERR-02\",\"VendorCustomThing\",{\"x\":1}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"code": "NotImplemented"}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发未知厂商动作",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-ERR-02\",\"VendorCustomThing\",{\"x\":1}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "code": "NotImplemented"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -828,19 +1770,41 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 SetDisplayMessage；2) 核对收到 CALLRESULT 且 status 存在",
       "prepare": [],
-      "messages": ["[2,\"OC2-ERR-03\",\"SetDisplayMessage\",{\"message\":{\"id\":1,\"priority\":\"NormalCycle\",\"message\":{\"format\":\"UTF8\",\"content\":\"OC2 hello\"}}}]"],
+      "messages": [
+        "[2,\"OC2-ERR-03\",\"SetDisplayMessage\",{\"message\":{\"id\":1,\"priority\":\"NormalCycle\",\"message\":{\"format\":\"UTF8\",\"content\":\"OC2 hello\"}}}]"
+      ],
       "expect": "Accepted",
       "wait_seconds": 0,
       "expected": "收到 CALLRESULT，status 存在（参考实现按 Response schema 自动拼最小合法应答）",
       "criteria": "OCPP 2.0.1 SetDisplayMessageResponse 必填 status；桩不能把 schema 内但未实现的命令当未知动作拒绝（参考实现 cp/engine.py:minimal_response）",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 SetDisplayMessage",
-           "frame": "[2,\"OC2-ERR-03\",\"SetDisplayMessage\",{\"message\":{\"id\":1,\"priority\":\"NormalCycle\",\"message\":{\"format\":\"UTF8\",\"content\":\"OC2 hello\"}}}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$exists": true}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 SetDisplayMessage",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-ERR-03\",\"SetDisplayMessage\",{\"message\":{\"id\":1,\"priority\":\"NormalCycle\",\"message\":{\"format\":\"UTF8\",\"content\":\"OC2 hello\"}}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$exists": true
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     },
@@ -853,21 +1817,42 @@
       "precondition": "桩已用 ocpp2.0.1 连接",
       "steps": "1) 下发 RemoteStartTransaction；2) 核对 CALLERROR 的 code",
       "prepare": [],
-      "messages": ["[2,\"OC2-ERR-04\",\"RemoteStartTransaction\",{\"idTag\":\"OC2-TAG-Y\",\"connectorId\":1}]"],
+      "messages": [
+        "[2,\"OC2-ERR-04\",\"RemoteStartTransaction\",{\"idTag\":\"OC2-TAG-Y\",\"connectorId\":1}]"
+      ],
       "expect": "NotImplemented",
       "wait_seconds": 0,
       "expected": "收到 CALLERROR，code=NotImplemented",
       "criteria": "2.0.1 的远程启动是 RequestStartTransaction；不要静默当成 1.6 处理，否则测试平台会以为下发成功",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 1.6 的 RemoteStartTransaction",
-           "frame": "[2,\"OC2-ERR-04\",\"RemoteStartTransaction\",{\"idTag\":\"OC2-TAG-Y\",\"connectorId\":1}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"code": "NotImplemented"}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 1.6 的 RemoteStartTransaction",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-ERR-04\",\"RemoteStartTransaction\",{\"idTag\":\"OC2-TAG-Y\",\"connectorId\":1}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "code": "NotImplemented"
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
-      }
+      },
+      "allow_foreign_actions": true
     },
     {
       "case_id": "OC2-VER-01",
@@ -888,26 +1873,83 @@
       "criteria": "2.0.1 与 1.6 一致：CALLRESULT 必须回填原 messageId；配错会让并发下发全部串味",
       "step_defs": {
         "conf_timeout": 10,
+        "schema_version": 3,
         "steps": [
-          {"no": 1, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 Reset (A)",
-           "frame": "[2,\"OC2-VER-01-A\",\"Reset\",{\"type\":\"Immediate\"}]",
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"status": {"$in": ["Accepted", "Rejected"]}}},
-          {"no": 2, "stage": "assert", "kind": "A", "advance_on": "conf",
-           "text": "下发 GetLocalListVersion (B)",
-           "frame": "[2,\"OC2-VER-01-B\",\"GetLocalListVersion\",{}]",
-           "interval": {"mode": "dynamic", "seconds": 1},
-           "conf_timeout": 10, "on_timeout": "fail",
-           "match": {"versionNumber": {"$exists": true}}}
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 Reset (A)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-VER-01-A\",\"Reset\",{\"type\":\"Immediate\"}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "下发 GetLocalListVersion (B)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"OC2-VER-01-B\",\"GetLocalListVersion\",{}]",
+                "interval": {
+                  "mode": "dynamic",
+                  "seconds": 1
+                }
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "versionNumber": {
+                    "$exists": true
+                  }
+                },
+                "timeout": 10,
+                "on_timeout": "fail"
+              }
+            ]
+          }
         ]
       }
     }
   ],
   "templates": [
-    {"name": "2.0.1 RequestStartTransaction", "message": "[2,\"TPL-V201-START\",\"RequestStartTransaction\",{\"remoteStartId\":1,\"evseId\":1,\"idToken\":{\"idToken\":\"TAG-1\",\"type\":\"ISO14443\"}}]"},
-    {"name": "2.0.1 RequestStopTransaction", "message": "[2,\"TPL-V201-STOP\",\"RequestStopTransaction\",{\"transactionId\":\"TX-REPLACE-ME\"}]"},
-    {"name": "2.0.1 GetVariables", "message": "[2,\"TPL-V201-GV\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"},
-    {"name": "2.0.1 SetChargingProfile", "message": "[2,\"TPL-V201-SCP\",\"SetChargingProfile\",{\"evseId\":1,\"chargingProfile\":{\"id\":901,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"id\":1,\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]"}
+    {
+      "name": "2.0.1 RequestStartTransaction",
+      "message": "[2,\"TPL-V201-START\",\"RequestStartTransaction\",{\"remoteStartId\":1,\"evseId\":1,\"idToken\":{\"idToken\":\"TAG-1\",\"type\":\"ISO14443\"}}]"
+    },
+    {
+      "name": "2.0.1 RequestStopTransaction",
+      "message": "[2,\"TPL-V201-STOP\",\"RequestStopTransaction\",{\"transactionId\":\"TX-REPLACE-ME\"}]"
+    },
+    {
+      "name": "2.0.1 GetVariables",
+      "message": "[2,\"TPL-V201-GV\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"
+    },
+    {
+      "name": "2.0.1 SetChargingProfile",
+      "message": "[2,\"TPL-V201-SCP\",\"SetChargingProfile\",{\"evseId\":1,\"chargingProfile\":{\"id\":901,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"chargingSchedule\":{\"id\":1,\"chargingRateUnit\":\"A\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":16.0}]}}}]"
+    }
   ]
 }

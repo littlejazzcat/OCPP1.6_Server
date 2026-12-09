@@ -1,0 +1,196 @@
+{
+  "output": "E:\\工具\\OCPP\\ocpp_csms\\.claude\\skills\\ocpp-test-case\\references\\protocols\\ocpp201\\skeleton.xlsx",
+  "protocol": "2.0.1",
+  "auto_require": false,
+  "auto_manual": false,
+  "auto_cleanup": false,
+  "cases": [
+    {
+      "case_id": "SK-201-01",
+      "module": "Provisioning",
+      "priority": "P0",
+      "core": true,
+      "name": "上线并上报空闲（2.0.1 字段）",
+      "precondition": "桩未连接；1 号枪空闲",
+      "steps": "1) 下发 BootNotification；2) 下发 StatusNotification(connectorStatus=Available)",
+      "prepare": [],
+      "messages": [
+        "[2,\"SK-201-1\",\"BootNotification\",{\"reason\":\"PowerUp\",\"chargingStation\":{\"vendorName\":\"Zouh\",\"model\":\"CP-201\",\"serialNumber\":\"SN-201\",\"firmwareVersion\":\"1.0.0\"}}]",
+        "[2,\"SK-201-2\",\"StatusNotification\",{\"timestamp\":\"<NOW>\",\"connectorStatus\":\"Available\",\"evseId\":1,\"connectorId\":1}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "1) 注册应答 status=Accepted；2) 状态应答 status=Accepted",
+      "criteria": "2.0.1 注册用 chargingStation 对象，状态字段是 connectorStatus（不是 status/errorCode）",
+      "step_defs": {
+        "schema_version": 3,
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 BootNotification",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"SK-201-1\",\"BootNotification\",{\"reason\":\"PowerUp\",\"chargingStation\":{\"vendorName\":\"Zouh\",\"model\":\"CP-201\",\"serialNumber\":\"SN-201\",\"firmwareVersion\":\"1.0.0\"}}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": "Accepted"
+                },
+                "timeout": 10
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "下发 StatusNotification(connectorStatus=Available)",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"SK-201-2\",\"StatusNotification\",{\"timestamp\":\"<NOW>\",\"connectorStatus\":\"Available\",\"evseId\":1,\"connectorId\":1}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "timeout": 10
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "SK-201-02",
+      "module": "RemoteControl",
+      "priority": "P1",
+      "core": false,
+      "name": "远程启动后等 TransactionEvent Started",
+      "precondition": "1 号枪空闲；平台已注册",
+      "steps": "1) 下发 RequestStartTransaction(evseId=1)；2) 等桩上报 TransactionEvent Started",
+      "prepare": [],
+      "messages": [
+        "[2,\"SK-201-3\",\"RequestStartTransaction\",{\"remoteStartId\":1,\"idToken\":{\"idToken\":\"TAG0001\",\"type\":\"ISO14443\"},\"evseId\":1}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "1) 应答 status ∈ {Accepted, Rejected}；2) 收到 eventType=Started 的 TransactionEvent",
+      "criteria": "2.0.1 远程启动是 RequestStartTransaction；交易用 TransactionEvent 表达",
+      "step_defs": {
+        "schema_version": 3,
+        "cleanup": [
+          "[2,\"CLN-TX\",\"RequestStopTransaction\",{\"transactionId\":\"<RUN_TRANSACTION_ID>\"}]"
+        ],
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 RequestStartTransaction",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"SK-201-3\",\"RequestStartTransaction\",{\"remoteStartId\":1,\"idToken\":{\"idToken\":\"TAG0001\",\"type\":\"ISO14443\"},\"evseId\":1}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "status": {
+                    "$in": [
+                      "Accepted",
+                      "Rejected"
+                    ]
+                  }
+                },
+                "timeout": 10
+              }
+            ]
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "等待 TransactionEvent Started",
+            "do": [],
+            "wait": [
+              {
+                "source": "ocpp",
+                "action": "TransactionEvent",
+                "match": {
+                  "eventType": "Started"
+                },
+                "timeout": 120
+              }
+            ],
+            "manual": "请在 1 号枪上启动充电"
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "SK-201-03",
+      "module": "Provisioning",
+      "priority": "P2",
+      "core": false,
+      "name": "读取设备变量",
+      "precondition": "平台已注册",
+      "steps": "1) GetVariables 读 Controller::HeartbeatInterval；2) 核对 attributeStatus",
+      "prepare": [],
+      "messages": [
+        "[2,\"SK-201-4\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "getVariableResult 中至少一条 attributeStatus=Accepted",
+      "criteria": "2.0.1 用 component + variable 寻址，不使用 ChangeConfiguration",
+      "step_defs": {
+        "schema_version": 3,
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "读取 HeartbeatInterval",
+            "do": [
+              {
+                "source": "ocpp",
+                "frame": "[2,\"SK-201-4\",\"GetVariables\",{\"getVariableData\":[{\"component\":{\"name\":\"Controller\"},\"variable\":{\"name\":\"HeartbeatInterval\"}}]}]"
+              }
+            ],
+            "wait": [
+              {
+                "source": "ocpp",
+                "reply_to": 0,
+                "match": {
+                  "getVariableResult": {
+                    "$elem": {
+                      "attributeStatus": "Accepted"
+                    }
+                  }
+                },
+                "timeout": 10
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "templates": [
+    {
+      "name": "BootNotification（2.0.1）",
+      "message": "[2,\"SK-201-1\",\"BootNotification\",{\"reason\":\"PowerUp\",\"chargingStation\":{\"vendorName\":\"Zouh\",\"model\":\"CP-201\",\"serialNumber\":\"SN-201\",\"firmwareVersion\":\"1.0.0\"}}]"
+    },
+    {
+      "name": "RequestStartTransaction",
+      "message": "[2,\"SK-201-3\",\"RequestStartTransaction\",{\"remoteStartId\":1,\"idToken\":{\"idToken\":\"TAG0001\",\"type\":\"ISO14443\"},\"evseId\":1}]"
+    }
+  ]
+}

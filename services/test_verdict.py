@@ -1,6 +1,8 @@
 """测试结果的服务端复核：按 plan 快照 + 报文 + 执行事件重放判定。
 
 客户端只上报观测，最终 passed/failed 以这里的结果为准。
+
+v3 的步骤语义见 services/step_schema.py：一步 = do[] + wait[]。
 """
 
 from __future__ import annotations
@@ -72,6 +74,14 @@ def _find_request(messages, after_seq: int, await_spec: dict):
     return None
 
 
+_FRAME_ACTION = re.compile(r'^\s*\[\s*2\s*,\s*"[^"]*"\s*,\s*"([^"]+)"')
+
+
+def _frame_action(frame: str) -> str:
+    m = _FRAME_ACTION.match(str(frame or ""))
+    return m.group(1) if m else ""
+
+
 def _timeout_hint(events: list[dict]) -> str:
     """本步有 timeout 事件时，给失败原因补上等待时长（报告里能看出是超时而非未执行）"""
     for e in events:
@@ -95,6 +105,92 @@ def _event_anchor(events: list[dict]):
     return None
 
 
+def _step_anchors(steps, by_step) -> list[int | None]:
+    out = []
+    for s in steps:
+        evs = by_step.get(int(s.get("no") or 0), [])
+        out.append(_event_anchor(evs))
+    return out
+
+
+def _run_step_waits(s, anchor, messages, bound):
+    """重放一步的 wait[]，返回 (ok, reason, hits, policy)"""
+    actions = s.get("do") or []
+    hits: dict[int, dict] = {}
+    for wi, w in enumerate(s.get("wait") or []):
+        reply_to = w.get("reply_to")
+        expect = w.get("expect") or "present"
+        count = int(w.get("count") or 1)
+        match = w.get("match") or {}
+
+        if reply_to is not None:
+            idx = int(reply_to)
+            frame = (actions[idx] or {}).get("frame") if idx < len(actions) else ""
+            action = _frame_action(frame)
+            start = anchor
+            if expect == "absent":
+                hit = _find_conf(messages, start, action, match)
+                if hit is not None:
+                    return False, f"不应出现应答 {action}，但收到了", hits, (w.get("on_timeout") or "fail")
+                hits[wi] = {"seq": None, "ts": None, "absent": True}
+                continue
+            seq, last = start, None
+            for _ in range(count):
+                last = _find_conf(messages, seq, action, match)
+                if last is None:
+                    loose = _find_conf(messages, seq, action)
+                    if loose is not None:
+                        return False, (
+                            "应答内容不符：收到 "
+                            + json.dumps(loose.get("payload"), ensure_ascii=False)
+                            + "，期望满足 "
+                            + json.dumps(match, ensure_ascii=False)), hits, (w.get("on_timeout") or "fail")
+                    return False, f"没有收到该请求的应答（CALLRESULT/CALLERROR）", hits, (w.get("on_timeout") or "fail")
+                seq = last.get("seq", seq)
+            hits[wi] = last
+            continue
+
+        action = w.get("action") or ""
+        if expect == "absent":
+            hit = _find_request_between(messages, anchor, bound, action, match)
+            if hit is not None:
+                return False, f"不应出现 {action}，但收到了", hits, (w.get("on_timeout") or "fail")
+            hits[wi] = {"seq": None, "ts": None, "absent": True}
+            continue
+
+        seq, last = anchor, None
+        for _ in range(count):
+            last = _find_request(messages, seq, {"action": action, "match": match})
+            if last is None:
+                return False, f"没有收到桩主动报文 {action}", hits, (w.get("on_timeout") or "fail")
+            seq = last.get("seq", seq)
+        hits[wi] = last
+
+    order = s.get("order")
+    if order:
+        seqs = []
+        for pos in order:
+            seq = (hits.get(int(pos)) or {}).get("seq")
+            if seq is None:
+                return False, f"order 引用的 wait[{pos}] 没有命中报文", hits, "fail"
+            seqs.append(int(seq))
+        if any(b <= a for a, b in zip(seqs, seqs[1:])):
+            return False, "报文顺序与 order 不符", hits, "fail"
+    return True, "", hits, "fail"
+
+
+def _find_request_between(messages, start: int, bound: int, action: str, match: dict):
+    for m in messages:
+        seq = m.get("seq", 0)
+        if seq <= start or seq >= bound or not _is_call(m):
+            continue
+        if action and _action_name(m) != action:
+            continue
+        if payload_matches(m.get("payload"), match):
+            return m
+    return None
+
+
 def compute_verdict(plan: dict, messages: list[dict], events: list[dict]) -> dict:
     steps = (plan or {}).get("steps") or []
     messages = sorted(messages, key=lambda m: m.get("seq", 0))
@@ -113,50 +209,27 @@ def compute_verdict(plan: dict, messages: list[dict], events: list[dict]) -> dic
             if payload.get("reason"):
                 notes.append(f"执行中止：{payload['reason']}")
 
+    anchors = _step_anchors(steps, by_step)
+    max_seq = max([int(m.get("seq") or 0) for m in messages], default=0) + 1
+
     cursor = 0
-    for s in steps:
+    for i, s in enumerate(steps):
         no = int(s.get("no") or 0)
         evs = by_step.get(no, [])
-        frame = str(s.get("frame") or "")
-        if frame:
-            # 平台主动：从本步发送点之后找应答
-            anchor = _event_anchor(evs)
-            if anchor is None:
-                anchor = cursor
-        else:
-            # 桩主动/观察：从上一处已匹配报文之后找，早到的触发报文也算数
-            anchor = cursor
+        actions = s.get("do") or []
+        waits = s.get("wait") or []
+
+        # 有发送：锚点取客户端上报的 msg_seq_before，拿不到退回 cursor
+        anchor = anchors[i] if actions and anchors[i] is not None else cursor
+        # 缺席断言的窗口：到下一个有锚点的步骤为止
+        bound = next((a for a in anchors[i + 1:] if a is not None), max_seq)
+        bound = max(bound, anchor + 1)
 
         ok, reason = True, ""
+        hits: dict = {}
+        wait_policy = "fail"
 
-        if frame:
-            need_conf = (s.get("kind") in ("A", "B")) and (
-                s.get("advance_on") == "conf" or s.get("kind") == "B")
-            if need_conf:
-                action = s.get("action") or ""
-                conf = _find_conf(messages, anchor, action, s.get("match"))
-                if conf is None:
-                    loose = _find_conf(messages, anchor, action)
-                    if loose is not None:
-                        ok, reason = False, (
-                            "应答内容不符：收到 "
-                            + json.dumps(loose.get("payload"), ensure_ascii=False)
-                            + "，期望满足 "
-                            + json.dumps(s.get("match"), ensure_ascii=False))
-                    else:
-                        ok, reason = False, "没有收到该请求的应答（CALLRESULT/CALLERROR）"
-                else:
-                    anchor = conf.get("seq", anchor)
-
-        if ok and s.get("await"):
-            req = _find_request(messages, anchor, s["await"])
-            if req is None:
-                ok = False
-                reason = f"没有收到桩主动报文 {s['await'].get('action')}"
-            else:
-                anchor = req.get("seq", anchor)
-
-        if ok and not frame and not s.get("await"):
+        if not actions and not waits:
             # 观察类步骤没有报文证据，必须由客户端明确上报执行结果；
             # 没有事件说明该步未执行，不能默认通过。
             ev = next((e for e in evs if e.get("event_type") == "step_result"), None)
@@ -175,8 +248,17 @@ def compute_verdict(plan: dict, messages: list[dict], events: list[dict]) -> dic
                     if elapsed + 0.5 < expected:
                         ok = False
                         reason = f"等待时长不足（{elapsed:.1f}s < {expected}s）"
+        else:
+            ok, reason, hits, wait_policy = _run_step_waits(s, anchor, messages, bound)
+            if ok:
+                matched = [h.get("seq") for h in hits.values() if h.get("seq") is not None]
+                if matched:
+                    anchor = max(int(x) for x in matched)
+                elif actions:
+                    anchor = cursor
 
         cursor = max(cursor, anchor)
+
         if ok:
             continue
 
@@ -184,9 +266,7 @@ def compute_verdict(plan: dict, messages: list[dict], events: list[dict]) -> dic
         if hint and hint not in reason:
             reason += hint
 
-        policy = s.get("on_timeout") or "fail"
-        if s.get("await"):
-            policy = s["await"].get("on_timeout") or policy
+        policy = wait_policy if not ok else (s.get("on_timeout") or "fail")
 
         if s.get("stage") == "setup":
             if (plan or {}).get("setup_on_fail") == "skip":

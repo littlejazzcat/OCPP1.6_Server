@@ -314,6 +314,9 @@ def step_defs_problems(cases: list[dict]) -> list[str]:
         if err:
             out.append(f"{c['case_id']}: 步骤定义 JSON 无效（{err}）")
             continue
+        if not str(c.get("step_defs") or "").strip():
+            out.append(f"{c['case_id']}: 缺少步骤定义（v3 必填），请用新版模板生成")
+            continue
         for e in c.get("_defs_errors") or []:
             out.append(f"{c['case_id']}: {e}")
     return out

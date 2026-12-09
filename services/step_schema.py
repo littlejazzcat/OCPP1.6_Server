@@ -1,9 +1,16 @@
-"""测试用例步骤定义 schema（v2）——推进语义的唯一来源。
+"""测试用例步骤定义 schema（v3）——推进语义的唯一来源。
 
-- `compile_case()`：把 TestCase（或等价的 dict）编译成下发给前端的 plan；
-  旧格式（无 step_defs）也在这里编译，前端不再做任何推断。
+v3 把一步拆成两件事：
+
+- `do[]`：要发什么（source / frame / interval）
+- `wait[]`：要等什么（reply_to 等应答、action 等主动上报、expect 缺席、count 次数）
+
+不再有 A/B/C 与 advance_on。旧版（kind/advance_on）只能经 `upgrade_v2()`
+一次性迁移成 v3，运行时不认旧格式。
+
+- `compile_case()`：把 TestCase（或等价的 dict）编译成下发给前端/复核的 plan。
 - `validate_step_defs()`：导入/skill 生成时共用同一套校验。
-- `payload_matches()`：桩主动报文的匹配条件，服务端复核与前端解释共用语义。
+- `payload_matches()`：报文匹配语义，服务端复核与前端解释共用。
 """
 
 from __future__ import annotations
@@ -15,8 +22,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 DEFAULT_CONF_TIMEOUT = 10.0
+# 当前只接入了 OCPP 数据源；CAN / JLink 适配器接入时在这里放开
+SUPPORTED_SOURCES = ("ocpp",)
 
 FRAME_RE = re.compile(r'\[\s*2\s*,\s*"([^"]*)"\s*,\s*"([^"]+)"')
 
@@ -32,19 +41,34 @@ class Interval(BaseModel):
     seconds: float = Field(ge=0)
 
 
-class AwaitDef(BaseModel):
-    action: str
-    match: dict[str, Any]
+class StepAction(BaseModel):
+    """要发出去的东西。OCPP 是一条完整 CALL 帧；CAN 将来是 params。"""
+    model_config = ConfigDict(populate_by_name=True)
+
+    source: str = "ocpp"
+    frame: str = ""
+    params: dict[str, Any] | None = None
+    interval: Interval | None = None
+
+
+class StepWait(BaseModel):
+    """要等的东西。
+
+    - `reply_to=i`：等 `do[i]` 那条请求的应答（CALLRESULT/CALLERROR）
+    - 否则按 `action` + `match` 等对方主动上报
+    - `expect=absent`：在 `timeout` 窗口内**不应**出现匹配报文
+    - `count=N`：按顺序等到 N 条匹配报文
+    """
+    model_config = ConfigDict(populate_by_name=True)
+
+    source: str = "ocpp"
+    reply_to: int | None = None
+    action: str = ""
+    match: dict[str, Any] = Field(default_factory=dict)
     timeout: float | None = Field(default=None, ge=0)
     on_timeout: Literal["fail", "continue", "abort"] = "fail"
-
-    @model_validator(mode="after")
-    def _check(self):
-        if not self.action.strip():
-            raise ValueError("await.action 不能为空")
-        if not self.match:
-            raise ValueError("await.match 不能为空（不能只写 action 名）")
-        return self
+    expect: Literal["present", "absent"] = "present"
+    count: int = Field(default=1, ge=1)
 
 
 class StepDef(BaseModel):
@@ -53,25 +77,19 @@ class StepDef(BaseModel):
     no: int = 0
     stage: Literal["setup", "assert"] = "assert"
     text: str = ""
-    kind: Literal["A", "B", "C"]
-    advance_on: Literal["conf", "interval", "request"]
-    frame: str = ""
-    interval: Interval | None = None
-    conf_timeout: float | None = Field(default=None, ge=0)
-    on_timeout: Literal["fail", "continue", "abort"] = "fail"
-    # 应答内容断言：CALLRESULT/CALLERROR 的 payload 必须满足这些字段
-    # 例：{"status": "Accepted"}；不写则只校验「收到了应答」
-    match: dict[str, Any] | None = None
     # 该步需要人工操作时的提示（插枪 / 刷卡 / 拔枪），等待期间展示给测试者
     manual: str = ""
-    await_: AwaitDef | None = Field(default=None, alias="await")
+    # do 是 Python 关键字，字段用 do_，对外 JSON 仍是 "do"
+    do_: list[StepAction] = Field(default_factory=list, alias="do")
+    wait: list[StepWait] = Field(default_factory=list)
+    # wait 索引必须按此顺序命中（不写则不约束顺序）
+    order: list[int] | None = None
+    # 差异白名单：生成期按设备档案收窄断言时写入（field/from/to/basis）
+    deviations: list[dict[str, Any]] | None = None
 
-    # 编译期计算，供前端/复核直接使用
+    # 编译期计算，供前端/复核直接使用（取 do[0] 的帧）
     action: str = ""
     message_id: str = ""
-
-    # 差异白名单：生成期按设备档案收窄断言时写入（field/from/to/basis），随 plan 落库、随结果可查
-    deviations: list[dict[str, Any]] | None = None
 
 
 # 1.6 的 StatusNotification.status 加上 2.0.1 的 connectorStatus（Occupied 只在 2.0.1 有）
@@ -117,6 +135,7 @@ class CasePlan(BaseModel):
     hard_cap_seconds: float = 300
     budget_seconds: float | None = None
     setup_on_fail: Literal["abort", "skip"] = "abort"
+    # reply_to 未声明 timeout 时的默认应答超时
     conf_timeout: float = DEFAULT_CONF_TIMEOUT
     wait_seconds: int = 0
     # 设备档案标签：断言是照着哪个设备档案生成的（OCPP-1.6J / OCPP-1.6J-VENDOR-X）
@@ -180,9 +199,6 @@ def _frame_meta(frame: str) -> tuple[str, str]:
     m = FRAME_RE.search(frame or "")
     return (m.group(1), m.group(2)) if m else ("", "")
 
-
-def frame_lines(text: str) -> list[str]:
-    return [ln.strip() for ln in (text or "").splitlines() if ln.strip().startswith("[")]
 
 
 def _key_variants(key: str) -> list[str]:
@@ -284,7 +300,114 @@ def precondition_problem(plan: dict, connectors) -> str | None:
     return f"前置条件不满足：{actual}，用例要求 {'/'.join(allowed)}"
 
 
-# ==================== 结构化步骤编译 ====================
+# ==================== 结构化步骤编译（v3） ====================
+
+def _check_match(tag: str, match: Any) -> dict[str, Any]:
+    if match in (None, {}):
+        return {}
+    if not isinstance(match, dict):
+        raise StepDefError(f"{tag}: match 需为对象，如 {{\"status\": \"Accepted\"}}")
+    for key, want in match.items():
+        if isinstance(want, dict) and set(want) == {"$in"}:
+            options = want["$in"]
+            if not isinstance(options, list) or not options:
+                raise StepDefError(
+                    f'{tag}: match.{key} 的 $in 需要非空数组，如 {{"$in": ["Accepted", "Rejected"]}}')
+    return dict(match)
+
+
+def _compile_action(raw: Any, tag: str, index: int) -> StepAction:
+    if not isinstance(raw, dict):
+        raise StepDefError(f"{tag}: do 第 {index} 项不是对象")
+    item = dict(raw)
+    source = str(item.get("source") or "ocpp").strip()
+    if source not in SUPPORTED_SOURCES:
+        raise StepDefError(f"{tag}: 数据源 {source} 尚未接入（当前只支持 {'/'.join(SUPPORTED_SOURCES)}）")
+    item["source"] = source
+
+    frame = str(item.get("frame") or "").strip()
+    item["frame"] = frame
+    if source == "ocpp":
+        if not frame:
+            raise StepDefError(f"{tag}: do 第 {index} 项缺少 frame")
+        problem = frame_problem(frame)
+        if problem:
+            raise StepDefError(f"{tag}: do 第 {index} 项 frame {problem}")
+
+    interval = item.get("interval")
+    if interval is not None and not isinstance(interval, dict):
+        raise StepDefError(f"{tag}: do 第 {index} 项 interval 需为对象")
+
+    try:
+        return StepAction.model_validate(item)
+    except ValidationError as e:
+        first = e.errors()[0]
+        loc = ".".join(str(x) for x in first.get("loc", ()))
+        raise StepDefError(f"{tag}: do 第 {index} 项 {loc} {first.get('msg')}") from e
+
+
+def _compile_wait(raw: Any, tag: str, index: int, do_count: int,
+                  do_actions: list[StepAction]) -> StepWait:
+    if not isinstance(raw, dict):
+        raise StepDefError(f"{tag}: wait 第 {index} 项不是对象")
+    item = dict(raw)
+    source = str(item.get("source") or "ocpp").strip()
+    if source not in SUPPORTED_SOURCES:
+        raise StepDefError(f"{tag}: 数据源 {source} 尚未接入（当前只支持 {'/'.join(SUPPORTED_SOURCES)}）")
+    item["source"] = source
+
+    reply_to = item.get("reply_to")
+    if reply_to is not None:
+        try:
+            reply_to = int(reply_to)
+        except (TypeError, ValueError):
+            raise StepDefError(f"{tag}: wait 第 {index} 项 reply_to 需为整数")
+        if not 0 <= reply_to < do_count:
+            raise StepDefError(
+                f"{tag}: wait 第 {index} 项 reply_to={reply_to} 超出 do 范围（共 {do_count} 项）")
+        if not do_actions[reply_to].frame:
+            raise StepDefError(f"{tag}: wait 第 {index} 项 reply_to 指向的发送项没有 frame")
+        item["reply_to"] = reply_to
+    else:
+        action = str(item.get("action") or "").strip()
+        if source == "ocpp" and not action:
+            raise StepDefError(f"{tag}: wait 第 {index} 项需要 reply_to 或 action")
+        item["action"] = action
+
+    item["match"] = _check_match(tag, item.get("match"))
+
+    expect = str(item.get("expect") or "present").strip().lower()
+    if expect not in ("present", "absent"):
+        raise StepDefError(f"{tag}: wait 第 {index} 项 expect 只能是 present/absent")
+    item["expect"] = expect
+
+    try:
+        count = int(item.get("count") or 1)
+    except (TypeError, ValueError):
+        raise StepDefError(f"{tag}: wait 第 {index} 项 count 需为整数")
+    if count < 1:
+        raise StepDefError(f"{tag}: wait 第 {index} 项 count 至少为 1")
+    if expect == "absent" and count != 1:
+        raise StepDefError(f"{tag}: wait 第 {index} 项 expect=absent 时 count 只能为 1")
+    item["count"] = count
+
+    timeout = item.get("timeout")
+    if timeout is not None:
+        try:
+            timeout = float(timeout)
+        except (TypeError, ValueError):
+            raise StepDefError(f"{tag}: wait 第 {index} 项 timeout 需为数字")
+        if timeout < 0:
+            raise StepDefError(f"{tag}: wait 第 {index} 项 timeout 不能为负")
+        item["timeout"] = timeout
+
+    try:
+        return StepWait.model_validate(item)
+    except ValidationError as e:
+        first = e.errors()[0]
+        loc = ".".join(str(x) for x in first.get("loc", ()))
+        raise StepDefError(f"{tag}: wait 第 {index} 项 {loc} {first.get('msg')}") from e
+
 
 def _compile_step(raw: dict, index: int) -> StepDef:
     if not isinstance(raw, dict):
@@ -292,59 +415,33 @@ def _compile_step(raw: dict, index: int) -> StepDef:
     s = dict(raw)
     no = s.get("no") or index
     tag = f"步骤 {no}"
-    frame = str(s.get("frame") or "").strip()
-    s["frame"] = frame
 
-    if frame:
-        # 步骤里写的是完整 CALL 帧；不是的话执行时会把垃圾字节直接发给充电桩，
-        # 导入期就拦下来（skill 生成、xlsx 导入共用这一处校验）
-        problem = frame_problem(frame)
-        if problem:
-            raise StepDefError(f"{tag}: frame {problem}")
+    do_raw = s.pop("do", None) or []
+    if not isinstance(do_raw, list):
+        raise StepDefError(f"{tag}: do 需为数组")
+    wait_raw = s.get("wait") or []
+    if not isinstance(wait_raw, list):
+        raise StepDefError(f"{tag}: wait 需为数组")
 
-    kind = str(s.get("kind") or "").upper()
-    if kind not in ("A", "B", "C"):
-        raise StepDefError(f"{tag}: kind 必须显式声明为 A/B/C")
-    s["kind"] = kind
+    actions = [_compile_action(a, tag, i) for i, a in enumerate(do_raw, 1)]
+    waits = [_compile_wait(w, tag, i, len(actions), actions)
+             for i, w in enumerate(wait_raw, 1)]
 
-    adv = s.get("advance_on")
-    if adv not in ("conf", "interval", "request"):
-        raise StepDefError(f"{tag}: advance_on 必须是 conf/interval/request")
-    if kind in ("B", "C") and adv != "request":
-        raise StepDefError(f"{tag}: {kind} 类的 advance_on 必须是 request")
-    if kind == "A" and adv == "request":
-        raise StepDefError(f"{tag}: A 类不能使用 advance_on=request（请用 B/C）")
-
-    interval = s.get("interval")
-    if interval is not None:
-        if not isinstance(interval, dict):
-            raise StepDefError(f"{tag}: interval 需为对象")
-        if kind == "C":
-            raise StepDefError(f"{tag}: C 类不受间隔控制，请去掉 interval")
-
-    await_raw = s.get("await")
-    if kind == "B" and not frame:
-        raise StepDefError(f"{tag}: B 类必须先发送 frame")
-    if kind in ("B", "C") and not await_raw:
-        raise StepDefError(f"{tag}: {kind} 类必须声明 await（action + match）")
-    if kind == "C" and frame:
-        raise StepDefError(f"{tag}: C 类由桩主动发起，不能带 frame")
-    if kind == "A" and await_raw:
-        raise StepDefError(f"{tag}: A 类不能声明 await（需要等待请用 B/C）")
-
-    match = s.get("match")
-    if match is not None:
-        if not isinstance(match, dict) or not match:
-            raise StepDefError(f'{tag}: match 需为非空对象，如 {{"status": "Accepted"}}')
-        if not frame or not (kind == "B" or adv == "conf"):
-            raise StepDefError(f"{tag}: 只有等待应答的步骤（B 类或 advance_on=conf）才能声明 match")
-        for field, want in match.items():
-            if isinstance(want, dict) and set(want) == {"$in"}:
-                options = want["$in"]
-                if not isinstance(options, list) or not options:
-                    raise StepDefError(
-                        f'{tag}: match.{field} 的 $in 需要非空数组，如 {{"$in": ["Accepted", "Rejected"]}}')
-        s["match"] = dict(match)
+    order = s.get("order")
+    if order is not None:
+        if not isinstance(order, list) or not order:
+            raise StepDefError(f"{tag}: order 需为非空数组（wait 下标）")
+        seen = set()
+        for pos in order:
+            try:
+                pos = int(pos)
+            except (TypeError, ValueError):
+                raise StepDefError(f"{tag}: order 含非整数")
+            if not 0 <= pos < len(waits):
+                raise StepDefError(f"{tag}: order 下标 {pos} 超出 wait 范围（共 {len(waits)} 项）")
+            if pos in seen:
+                raise StepDefError(f"{tag}: order 下标 {pos} 重复")
+            seen.add(pos)
 
     if s.get("deviations") is not None:
         if not isinstance(s["deviations"], list):
@@ -356,6 +453,9 @@ def _compile_step(raw: dict, index: int) -> StepDef:
                 # 没有依据的放宽等于把缺陷洗白，直接拒绝
                 raise StepDefError(f"{tag}: deviations 第 {i} 项缺少 basis（规范条款或实测依据）")
 
+    s["do"] = [a.model_dump(by_alias=True) for a in actions]
+    s["wait"] = [w.model_dump(by_alias=True) for w in waits]
+
     try:
         step = StepDef.model_validate(s)
     except ValidationError as e:
@@ -363,14 +463,12 @@ def _compile_step(raw: dict, index: int) -> StepDef:
         loc = ".".join(str(x) for x in first.get("loc", ()))
         raise StepDefError(f"{tag}: {loc} {first.get('msg')}") from e
 
-    if not step.stage:
-        step.stage = "assert"
-    if step.no == 0:
-        step.no = index
-    mid, action = _frame_meta(step.frame)
-    step.message_id, step.action = mid, action
+    step.no = step.no or index
+    if step.do_:
+        mid, action = _frame_meta(step.do_[0].frame)
+        step.message_id, step.action = mid, action
     if not step.text:
-        step.text = f"发送 {action}" if action else f"步骤 {index}"
+        step.text = f"发送 {step.action}" if step.action else f"步骤 {index}"
     return step
 
 
@@ -423,82 +521,89 @@ def _compile_structured(data: dict, case_id: str) -> tuple[list[StepDef], dict]:
     }
 
 
-# ==================== 旧格式编译（v1 → v2） ====================
+# ==================== 旧格式（v2：A/B/C）一次性迁移 ====================
+# 只给数据库迁移和 spec 转换脚本用；运行时永远不调用。
+# 迁移完成后这一段可以整体删除。
 
-STEP_RULES = [
-    (re.compile(r"准备报文"), None, True),
-    (re.compile(r"查询|复核|核对|确认|对比|读取|查看|观察"), re.compile(r"^(Get|Read|Diagnostics)"), False),
-    (re.compile(r"清除|取消|删除"), re.compile(r"^(Clear|Cancel|Delete)"), False),
-    (re.compile(r"下发|发送|设置|设定|重发|再发|更新|预约|解锁|重置|重启"),
-     re.compile(r"^(Set|Change|Remote|Reserve|Unlock|Reset|Trigger)"), False),
-]
-ACTION_HINT = re.compile(r"下发|发送|查询|清除|复核|获取|读取|重发|再发|再次下发|更新")
+def upgrade_v2(data: dict) -> dict:
+    """把 schema v2（kind/advance_on）的步骤定义改写成 v3（do/wait）。"""
+    if not isinstance(data, dict) or not isinstance(data.get("steps"), list):
+        return data
+    out = {k: v for k, v in data.items() if k != "steps"}
+    out["schema_version"] = SCHEMA_VERSION
 
+    def upgraded_step(s: dict) -> dict:
+        if not isinstance(s, dict):
+            return s
+        # 已经是 v3 的步骤原样返回（防止对已迁移数据重复套用、把 do/wait 清空）
+        if "kind" not in s and "advance_on" not in s:
+            return s
+        kind = str(s.get("kind") or "").upper()
+        adv = str(s.get("advance_on") or "")
+        frame = str(s.get("frame") or "").strip()
+        interval = s.get("interval")
+        await_spec = s.get("await") if isinstance(s.get("await"), dict) else None
 
-def parse_step_text(text: str) -> list[str]:
-    t = (text or "").strip()
-    if not t:
-        return []
-    parts, last_end = [], None
-    for m in re.finditer(r"(\d{1,2})\s*[)）.、]", t):
-        if last_end is not None:
-            parts.append(t[last_end:m.start()])
-        last_end = m.end()
-    if last_end is not None:
-        parts.append(t[last_end:])
-    raw = parts if last_end is not None else t.splitlines()
-    out = [p.strip(" ；;。\t") for p in raw if p.strip(" ；;。\t")]
-    return out or [t]
+        result = {k: v for k, v in s.items()
+                  if k not in ("kind", "advance_on", "frame", "interval", "conf_timeout",
+                               "on_timeout", "match", "await")}
+        result["no"] = s.get("no")
+        result["stage"] = s.get("stage") or "assert"
+        result["text"] = s.get("text") or ""
+        if s.get("manual"):
+            result["manual"] = s["manual"]
+        if s.get("deviations"):
+            result["deviations"] = s["deviations"]
 
+        do = []
+        if frame:
+            item = {"source": "ocpp", "frame": frame}
+            if interval:
+                item["interval"] = interval
+            do.append(item)
 
-def _legacy_steps(case) -> list[StepDef]:
-    steps: list[StepDef] = []
-    no = 0
+        wait = []
+        need_conf = bool(frame) and kind in ("A", "B") and (adv == "conf" or kind == "B")
+        if need_conf:
+            w = {"source": "ocpp", "reply_to": 0}
+            if s.get("match"):
+                w["match"] = s["match"]
+            if s.get("conf_timeout") is not None:
+                w["timeout"] = s["conf_timeout"]
+            w["on_timeout"] = s.get("on_timeout") or "fail"
+            wait.append(w)
+        if await_spec:
+            w = {"source": "ocpp", "action": await_spec.get("action") or "",
+                 "match": await_spec.get("match") or {},
+                 "on_timeout": await_spec.get("on_timeout") or "fail"}
+            if await_spec.get("timeout") is not None:
+                w["timeout"] = await_spec["timeout"]
+            wait.append(w)
 
-    # 准备报文 → setup 阶段（与正式步骤共用同一状态机）
-    for i, frame in enumerate(frame_lines(_get(case, "prepare_message", "")), 1):
-        no += 1
-        _, action = _frame_meta(frame)
-        steps.append(StepDef(no=no, stage="setup", text=f"准备报文 {i}" + (f"（{action}）" if action else ""),
-                             kind="A", advance_on="conf", frame=frame,
-                             conf_timeout=DEFAULT_CONF_TIMEOUT, on_timeout="fail",
-                             action=action, message_id=_frame_meta(frame)[0]))
+        result["do"] = do
+        result["wait"] = wait
+        return result
 
-    frames = [(f, _frame_meta(f)) for f in frame_lines(_get(case, "message", ""))]
-    used = [False] * len(frames)
-
-    def take(pattern):
-        for idx, (f, (_, act)) in enumerate(frames):
-            if not used[idx] and (pattern is None or pattern.search(act)):
-                used[idx] = True
-                return f
-        return ""
-
-    for text in parse_step_text(_get(case, "steps", "")):
-        no += 1
-        rule = next((r for r in STEP_RULES if r[0].search(text)), None)
-        frame = ""
-        if rule and rule[2]:
-            frame = ""
-        elif rule:
-            frame = take(rule[1])
-        elif ACTION_HINT.search(text):
-            frame = take(None)
-        mid, action = _frame_meta(frame)
-        steps.append(StepDef(no=no, stage="assert", text=text, kind="A", advance_on="conf",
-                             frame=frame, conf_timeout=DEFAULT_CONF_TIMEOUT, on_timeout="fail",
-                             action=action, message_id=mid))
-
-    for idx, (f, (mid, action)) in enumerate(frames):
-        if not used[idx]:
-            no += 1
-            steps.append(StepDef(no=no, stage="assert", text=f"发送报文 {idx + 1}", kind="A",
-                                 advance_on="conf", frame=f, conf_timeout=DEFAULT_CONF_TIMEOUT,
-                                 on_timeout="fail", action=action, message_id=mid))
-    return steps
+    out["steps"] = [upgraded_step(s) for s in data["steps"]]
+    return out
 
 
 # ==================== 对外接口 ====================
+
+def _is_v2(data: dict) -> bool:
+    if not isinstance(data, dict):
+        return False
+    try:
+        ver = data.get("schema_version")
+        if ver is not None and int(ver) <= 2:
+            return True
+    except (TypeError, ValueError):
+        return True
+    for step in data.get("steps") or []:
+        if isinstance(step, dict) and ("kind" in step or "advance_on" in step):
+            return True
+    return False
+
 
 def compile_case(case, hard_cap_seconds: float = 300) -> dict:
     """TestCase/dict → 编译后的 plan（下发给前端，也用于服务端复核）"""
@@ -512,6 +617,9 @@ def compile_case(case, hard_cap_seconds: float = 300) -> dict:
             data = json.loads(raw_defs)
         except Exception as e:
             raise StepDefError(f"步骤定义 JSON 无效：{e}")
+        if _is_v2(data):
+            raise StepDefError(
+                "步骤定义是旧版（A/B/C），本版本只支持 v3（do/wait），请用新版模板重新生成")
         ver = data.get("schema_version") if isinstance(data, dict) else None
         if ver is not None:
             try:
@@ -523,10 +631,9 @@ def compile_case(case, hard_cap_seconds: float = 300) -> dict:
                     f"步骤定义版本 {ver} 高于当前支持的 {SCHEMA_VERSION}，请升级服务端")
         steps, cfg = _compile_structured(data, case_id)
     else:
-        steps = _legacy_steps(case)
-        if not steps:
-            raise StepDefError("用例既没有步骤定义，也没有可解析的报文/步骤")
-        cfg = {"budget_seconds": None, "setup_on_fail": "abort", "conf_timeout": DEFAULT_CONF_TIMEOUT}
+        raise StepDefError(
+            "用例缺少步骤定义（v3 必填）：请在「步骤定义(JSON)」列声明 do/wait；"
+            "只有下发报文和文字描述不再被推断执行")
 
     plan = CasePlan(case_id=case_id, case_name=case_name,
                     hard_cap_seconds=max(1, float(hard_cap_seconds or 300)),
@@ -561,6 +668,8 @@ def validate_step_defs(raw) -> list[str]:
             return [f"JSON 无效：{e}"]
     if not isinstance(data, dict) or not isinstance(data.get("steps"), list) or not data["steps"]:
         return ['需为 {"steps": [...]} 且非空']
+    if _is_v2(data):
+        return ["步骤定义是旧版（A/B/C），本版本只支持 v3（do/wait），请用新版模板重新生成"]
     errors: list[str] = []
     ver = data.get("schema_version")
     if ver is not None:

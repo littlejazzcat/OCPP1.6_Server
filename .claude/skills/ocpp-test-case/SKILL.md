@@ -1,6 +1,6 @@
 ---
 name: ocpp-test-case
-description: 按本项目的《测试用例模板》生成 OCPP 1.6 CSMS 测试用例并导出可直接导入测试模式的 xlsx。当用户要求“生成/补充/编写测试用例”“按模板出用例”“造一批 OCPP 用例”时使用。
+description: 生成 OCPP 1.6 或 OCPP 2.0.1 的测试用例并导出可直接导入测试模式的 xlsx。两个协议是平级的独立协议包（各自的矩阵、规则、骨架），按 spec.protocol 切换。当用户要求“生成/补充/编写测试用例”“按模板出用例”“造一批 OCPP 用例”时使用。
 ---
 
 # OCPP 测试用例生成
@@ -9,10 +9,8 @@ description: 按本项目的《测试用例模板》生成 OCPP 1.6 CSMS 测试�
 
 ## 一、流程
 
-1. **先看已有用例**：读 `资料/测试模式开发/测试用例.xlsx`（或用户指定的文件），列出已覆盖的编号与场景，避免重复。导入按编号覆盖，重复编号会顶掉原用例。
-   项目里另有一套按规范写的 `资料/测试模式开发/OCPP1.6_协议一致性用例.xlsx`（39 条，源文件是同名 `.spec.json`），覆盖 Core / Firmware / LocalAuthList / RemoteTrigger / Reservation / SmartCharging 与连接器占用策略；补用例时先跑它，别重复造。
-2.0.1 另有一套 `资料/测试模式开发/OCPP2.0.1_薄层用例.xlsx`（32 条，源文件同名 `.spec.json`，`"protocol": "2.0.1"`），覆盖 RemoteControl / Provisioning / SmartCharging / Reservation / Firmware / 协议边界；被测桩必须用 `ocpp2.0.1` 子协议连上。
-2. **确定范围**：本次补哪一块（模块 / 优先级 / 缺口类型），缺什么先说明。
+1. **选协议**：spec 顶层 `protocol` 写 `1.6` 或 `2.0.1`（默认 1.6）。两版是平级的独立协议包，字段、枚举、交易模型都不同（见「一之三」）。
+2. **确认范围与查重**：本次补哪个模块 / 优先级 / 缺口。若用户给了基线用例文件，只提取它的**编号与场景清单**用于避免撞号；**不要**把它的断言口径当标准。判定依据只来自所选协议的规范、矩阵与设备档案；没有基线就直接按规范写，不需要模仿任何历史套件。
 3. **写 spec.json**（结构见下），一次写全，不要边写边跑。
 4. **生成**：
    ```bash
@@ -28,9 +26,11 @@ description: 按本项目的《测试用例模板》生成 OCPP 1.6 CSMS 测试�
    产出 `资料/测试结果/<文件名>_<时间>/`：汇总.xlsx、未通过用例的 trace、manifest.json。
    不要用零散命令拼流程，也不要只跑不导出。
 
-## 一之二、以 OCPP 1.6 规范为基准，定制偏离必须写明
+## 一之二、以所选协议的规范为基准，定制偏离必须写明
 
-用例的判定默认按 **OCPP 1.6 规范**来写。遇到平台/机型的定制时，不是改规则，而是**显式标注偏离**：
+用例的判定按 `spec.protocol` 对应的规范写：1.6 看 `references/protocols/ocpp16/rules.md`，
+2.0.1 看 `references/protocols/ocpp201/rules.md`。两版语义独立，**1.6 的结论不能平移**。
+遇到平台/机型的定制时，不是改规则，而是**显式标注偏离**：
 
 - **自定义 Action、非标准字段、放宽或收紧的校验**都可能存在。执行器不对下发的报文做协议 schema 校验（原样发送），
   所以定制报文可以直接测；页面端的自定义报文也能用 `allow_*` 开关绕开标准校验。
@@ -41,38 +41,25 @@ description: 按本项目的《测试用例模板》生成 OCPP 1.6 CSMS 测试�
 - 需要放宽标准校验时，把放宽写在**用例**里（`match` 断言什么、`require` 要求什么状态），
   不要改判定引擎——判定引擎是共用的，改一处会影响所有用例。
 
-## 一之三、OCPP 2.0.1 套件
+## 一之三、协议包（1.6 与 2.0.1 平级）
 
-spec 顶层写 `"protocol": "2.0.1"`（缺省 `1.6`）。它只影响**生成器的自动推导**，不影响报文本身：
+两版是各自独立的协议包；共享层（xlsx 读写、帧外壳校验、profile/deviations）不含任何协议知识。
+`spec.protocol` 切换，新增协议 = 新增一个同级包。
 
-| 项目 | 1.6 | 2.0.1 |
+| | OCPP 1.6 | OCPP 2.0.1 |
 |---|---|---|
-| 档案标签默认值 | `OCPP-1.6J` | `OCPP-2.0.1` |
-| 启动交易的报文 | `RemoteStartTransaction` / `await StartTransaction` | `RequestStartTransaction` / `await TransactionEvent` |
-| 自动收尾停止 | `RemoteStopTransaction {"transactionId":<RUN_TRANSACTION_ID>}` | `RequestStopTransaction {"transactionId":"<RUN_TRANSACTION_ID>"}`（字符串，占位符要加引号） |
-| 自动门禁识别的启动命令 | `RemoteStartTransaction` | `RequestStartTransaction` |
-| 门禁连接器号 | `connectorId` | `evseId` |
-| 人工提示 | `StartTransaction` / `status` | `TransactionEvent` / `connectorStatus` |
-| 一致性矩阵 | `references/conformance-matrix.json` 生效 | **暂不校验**（矩阵只覆盖 1.6），断言依据写进「判定依据」列 |
+| 规则 | `references/protocols/ocpp16/rules.md` | `references/protocols/ocpp201/rules.md` |
+| 一致性矩阵 | `.../ocpp16/matrix.json`（人工维护，含协议语义条目，如 unknownKey 必须出现） | `.../ocpp201/matrix.json`（由官方 JSON Schema 生成，响应 + 上行请求双向） |
+| 骨架 | `.../ocpp16/skeleton.xlsx` + `skeleton.json` | `.../ocpp201/skeleton.xlsx` + `skeleton.json` |
+| 档案标签 | `OCPP-1.6J` | `OCPP-2.0.1` |
+| 规范依据 | OCPP 1.6 Part 2 + 附录 schema | OCPP 2.0.1 Part 2 + 附录 schema |
 
-2.0.1 与 1.6 的语义差异（写用例时必须换掉，否则报文根本对不上）：
-
-- 交易没有 Start/StopTransaction，统一是 `TransactionEvent`（`eventType` = Started/Updated/Ended），
-  **交易号是桩本地生成的字符串**，在 `transactionInfo.transactionId`；执行器已能从这里取 `<RUN_TRANSACTION_ID>`
-- `idTag` → `idToken` 对象（`{idToken, type}`）；`connectorId` → `evseId`
-- `Reset.type` 是 `Immediate` / `OnIdle`（不是 Soft/Hard）；`ChangeAvailability` 用 `operationalStatus` + `evse` 对象
-- 配置不再走 `ChangeConfiguration`，而是 `GetVariables` / `SetVariables`（`component` + `variable` 寻址）
-- 远程启动/停止是 `RequestStartTransaction` / `RequestStopTransaction`；本地名单版本字段是 `versionNumber`
-
-**薄层边界**：本项目的服务端与 CP Studio 只做 2.0.1 的报文层（收发、校验、记录、配对），
-设备模型 / 智能充电 / 证书的状态机不做。写用例时不要断言 `NotifyReport`、`NotifyChargingLimit`、
-`SignCertificate` 这些状态推进的结果——它们只透传。
-
-**结果依赖现场**：2.0.1 的连接器状态是 `Available / Occupied / Reserved / Unavailable / Faulted`，
-`require.status` 可以用 `Occupied`（`services/step_schema.py:CONNECTOR_STATUSES` 已含）。
-
-**用例自清场**：`SetVariables` 会改桩上的变量并跨用例保留。断言具体取值的用例必须在
-`cleanup` 里把它写回原值，否则第二次跑就红（实测踩过）。
+- 矩阵覆盖**两个方向**：`actions` 校验 CALLRESULT 断言，`requests` 校验桩主动上报的断言。
+  断言协议外的枚举值会直接报错；`may` 字段会提醒把依据写进「判定依据」。
+- 写错协议（例如 2.0.1 套件里用 `StartTransaction`）会被拒绝。
+  **确实要验证平台拒绝跨协议报文**时，用例加 `"allow_foreign_actions": true`，
+  生成器放行并在 warnings 里标注"故意使用跨协议动作"。
+- 骨架随 skill 分发；开新套件直接复制 `skeleton.xlsx`，或改 `skeleton.json` 后重新生成。
 
 ## 二、文件结构（脚本负责生成，不要手写 xlsx）
 
@@ -87,19 +74,18 @@ spec 顶层写 `"protocol": "2.0.1"`（缺省 `1.6`）。它只影响**生成器
 | 用例名称 | name | 是 | 一句话说清测什么，不要"测试一下 X" |
 | 前置条件 | precondition | 是 | 现场条件（枪状态、已有曲线、是否充电中），测试页要人工确认 |
 | 操作步骤 | steps | 是 | 含清理→下发→记录→复核；非报文动作（插枪、看 HMI、等 N 秒）写这里 |
-| 准备报文 | prepare | 否 | 旧格式的测试前报文。新格式请写进“步骤定义”的 setup 步骤 |
+| 准备报文 | prepare | 否 | 测试前清场/造数据的报文；生成脚本会把它并入 `stage: setup` 的步骤，不单独执行 |
 | 下发报文 | messages | 是 | 正式步骤帧，**一条一个元素**（脚本按行拼接） |
 | 预期应答 | expect | 建议 | 关键返回值：Accepted / Rejected / Unknown。**这是给人看的摘要**；要让运行时不比对该值，需在步骤定义的 `match` 上断言 |
 | 等待(秒) | wait_seconds | 否 | 观察/等待类步骤的等待秒数，**必须是整数**；1.5 / 45s 这类写法会被导入拒绝 |
 | 预期结果 | expected | 是 | 判定标准，可含实测功率、HMI 等非报文观察点 |
 | 判定依据/观察点 | criteria | 建议 | 复核方法 / 为什么这样判 |
-| 步骤定义(JSON) | step_defs | 有桩主动/等待/超时则必填 | 声明式推进状态机，见第四节 |
+| 步骤定义(JSON) | step_defs | 是 | 声明式步骤（do/wait），见第四节；没有步骤定义的用例会被拒绝 |
 
-`资料/测试模式开发/测试用例模板.xlsx` 是现成的骨架，可直接导入测试模式：
-CASE-001..005 是严格规范基线（对应步骤带 `match` 应答断言、`profile` 为 `OCPP-1.6J`，
-并带 `cleanup` 收尾——清曲线 / 取消预约 / 远程停止），
-CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备>`，步骤上带 `deviations`
-（field/from/to/basis/device）。给新设备写用例时照 CASE-006 的结构改，不要把收窄写进基线。
+骨架在 skill 内，随分发：`references/protocols/<协议>/skeleton.xlsx`（同名 `.json` 可改后重新生成）。
+1.6 骨架含严格基线用例（带 `match` 与 `cleanup`）和一条设备档案示例（`deviations`）；
+2.0.1 骨架演示 `chargingStation` / `connectorStatus` / `TransactionEvent` / `GetVariables`。
+给新设备写用例时，照骨架里设备档案示例的结构写收窄，不要把收窄写进基线。
 
 ## 三、硬性规则
 
@@ -116,13 +102,13 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 3. **不要写死会过期的时间**（如 2026-11-13T01:36:50Z），一律用 `<NOW±…>`；`validTo` 用 `<NOW+30d>` 这类未来值。
    例外：验证「非法时间格式 / 非法时区偏移」时本来就需要一个固定的非法字面量（如 `2099-01-01T00:00:00+25:00`），此时写死是对的。
 4. **准备报文只放清场/造数据**，不放被测动作；被测动作必须在 `messages` 里，这样报文记录才完整。
-   **注意**：用例一旦填了“步骤定义(JSON)”，执行器只跑 step_defs——脚本会把 `prepare` 自动并成 `stage: setup` 的步骤（并在生成摘要里报出条数），所以两边都要写全；只写 prepare 而不写 step_defs 时按旧格式执行。
+   **注意**：执行器只跑 step_defs。脚本会把 `prepare` 自动并成 `stage: setup` 的步骤（并在生成摘要里报出条数）；**没有 step_defs 的用例会被拒绝生成/导入**。
 5. **步骤里出现的每一条服务端报文都要准备好**：操作步骤写到“查询组合曲线”“复核”“再清除一次”，就必须在 `messages` 里配上对应的 `GetCompositeSchedule` / `ClearChargingProfile` 帧（而不是只写在步骤文字里让人手工拼）。
    前置条件若要求设备上“已存在/已下发/已预约/已充电”，必须在 `prepare` 里给出造出该状态的报文。
    脚本会对上述两种情况给出 `[warn]`，出现就补报文，不要忽略。
 6. **等待时长分两种口径**：
-   - 平台应答类（`advance_on: conf`）：`conf_timeout` 建议 ≤120s，不要卡住测试；
-   - 等人工操作的（`await` + `manual`）：按"人走到桩前"留时间，插拔枪 60~300s、刷卡 10~30s，这类是必要的等待。
+   - 平台应答类（`wait.reply_to`）：超时建议 ≤120s，不要卡住测试；
+   - 等人工操作的（`wait.action` + `manual`）：按"人走到桩前"留时间，插拔枪 60~300s、刷卡 10~30s，这类是必要的等待。
    只有纯人工观察（HMI、实际功率）才用"观察点 + 人工复核"描述。
 7. 每条用例的 `precondition` 与 `prepare` 必须自洽：负向用例若要求"已存在曲线"，就用准备报文造出来，别指望上一条用例留下的现场。
 
@@ -130,7 +116,7 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 
 用例需要**桩主动报文、等待、超时或发送间隔**时，必须填写“步骤定义(JSON)”列。
 
-> 原则：每一步“什么时候推进”只看该步的 `advance_on`，测试端不自行推断“平台主动所以发完就推进”。
+> 原则：一步只做两件事——`do` 发什么、`wait` 等什么。测试端不会自行推断“发完就该推进”。
 
 ### 结构
 
@@ -144,43 +130,31 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
       "no": 1,
       "stage": "setup",
       "text": "造基线：下发 limit=15000 的曲线",
-      "kind": "A",
-      "advance_on": "conf",
-      "frame": "[2,\"P-002\",\"SetChargingProfile\",{...}]",
-      "interval": {"mode": "static", "seconds": 1},
-      "conf_timeout": 10,
-      "on_timeout": "abort"
+      "do": [{"source": "ocpp", "frame": "[2,\"P-002\",\"SetChargingProfile\",{...}]",
+              "interval": {"mode": "static", "seconds": 1}}],
+      "wait": [{"source": "ocpp", "reply_to": 0, "match": {"status": "Accepted"},
+                "timeout": 10, "on_timeout": "abort"}]
     },
     {
       "no": 2,
       "stage": "assert",
       "text": "远程启动后等待桩上报 StartTransaction",
-      "kind": "B",
-      "advance_on": "request",
-      "frame": "[2,\"CASE-005-1\",\"RemoteStartTransaction\",{\"connectorId\":1}]",
-      "interval": {"mode": "dynamic", "seconds": 1},
-      "conf_timeout": 10,
-      "on_timeout": "fail",
-      "match": {"status": "Accepted"},
-      "await": {
-        "action": "StartTransaction",
-        "match": {"connectorId": 1},
-        "timeout": 60,
-        "on_timeout": "fail"
-      }
+      "do": [{"source": "ocpp", "frame": "[2,\"CASE-005-1\",\"RemoteStartTransaction\",{\"connectorId\":1}]",
+              "interval": {"mode": "dynamic", "seconds": 1}}],
+      "wait": [
+        {"source": "ocpp", "reply_to": 0, "match": {"status": "Accepted"},
+         "timeout": 10, "on_timeout": "fail"},
+        {"source": "ocpp", "action": "StartTransaction", "match": {"connectorId": 1},
+         "timeout": 60, "on_timeout": "fail"}
+      ]
     },
     {
       "no": 3,
       "stage": "assert",
       "text": "等待状态通知变为 Charging",
-      "kind": "C",
-      "advance_on": "request",
-      "await": {
-        "action": "StatusNotification",
-        "match": {"connectorId": 1, "status": "Charging"},
-        "timeout": null,
-        "on_timeout": "continue"
-      }
+      "wait": [{"source": "ocpp", "action": "StatusNotification",
+                "match": {"connectorId": 1, "status": "Charging"},
+                "timeout": null, "on_timeout": "continue"}]
     }
   ]
 }
@@ -190,24 +164,35 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 
 | 字段 | 必填 | 说明 |
 |---|---|---|
-| schema_version | 否 | 留空即可（服务端编译时打版本号）；手写高于 2 的值会被拒绝执行 |
+| schema_version | 否 | 写 `3` 或留空；留空按当前版本编译。旧版（A/B/C，schema_version=2）会被拒绝，需用新版模板重新生成 |
 | profile | 否 | 设备档案标签，标明断言对照的是哪个档案。生成脚本自动写入：无 `spec.profile` 写 `OCPP-1.6J`（严格规范），有则写 `OCPP-1.6J-<设备>`（可用 `profile.name` 覆盖）。随测试记录落库，页面可按它筛记录 |
 | budget_seconds | 否 | 用例全局预算；超时中止。null/不填=不限（仍受运行时硬上限） |
 | setup_on_fail | 否 | 准备步骤失败策略：`abort`（默认，中止用例）/ `skip`（跳过继续） |
-| conf_timeout | 否 | 全用例默认的“等待平台请求应答”超时秒数，默认 10 |
+| conf_timeout | 否 | 全用例默认的“等待平台请求应答”超时秒数，默认 10（仅 `reply_to` 未写 timeout 时兜底） |
 | cleanup | 否 | **收尾报文**（用例级，字符串数组，每项一条 CALL 帧）：主流程结束后**无条件执行**（成功、失败、中止都跑），用于把现场恢复原状，不参与判定。脚本会按用例用到的能力自动生成：下发过曲线→`ClearChargingProfile {}`、启动过充电→`RemoteStopTransaction {transactionId:<RUN_TRANSACTION_ID>}`、建过预约→`CancelReservation`。`<RUN_TRANSACTION_ID>` 由执行器代入本用例内桩上报的真实交易号 |
 | require | 否 | **起跑前门禁**：`{connector_id, status: [...], wait_seconds, hint}`。连接器不在这些状态时不立即失败，而是按 `wait_seconds` 给测试者留时间恢复（`hint` 是页面上的操作指引；0 表示立即拒绝）。状态枚举取自 OCPP 1.6：Available / Preparing / Charging / SuspendedEVSE / SuspendedEV / Finishing / Reserved / Unavailable / Faulted。本项目固件下，预约/远程启动用例会被脚本自动加上 Available 门禁（见规则 16，可用 `auto_require: false` 关闭） |
 | steps[].no / text | 是 | 序号 / 与“操作步骤”一致的人读描述 |
 | steps[].stage | 否 | `setup`（准备/造数据，不计入判定）/ `assert`（默认，验证步骤） |
-| steps[].kind | 是 | `A` 平台主动独立 / `B` 平台主动+触发等待 / `C` 桩主动等待 |
-| steps[].frame | A/B 必填 | 平台发送的完整 OCPP 帧；**C 类必须为空** |
-| steps[].advance_on | 是 | `conf` 等本条应答 / `interval` 发完按间隔推进 / `request` 等桩主动请求 |
-| steps[].interval | 否 | 仅 A/B：`{mode: static\|dynamic, seconds}`；static=发送前延时，dynamic=上一条 conf 后延时 |
-| steps[].conf_timeout | 否 | 本条等待应答的秒数；null=不限（受硬上限） |
-| steps[].on_timeout | 否 | conf 超时行为：`fail`（默认，记失败继续）/ `continue` / `abort` |
+| steps[].do | 否 | 要发什么：数组，每项 `{source:"ocpp", frame, interval?}`。`frame` 为完整 CALL 帧 |
+| steps[].wait | 否 | 要等什么：数组，每项见下方「wait 的字段」 |
+| steps[].order | 否 | wait 下标数组：这些等待必须按报文先后命中（如先 Finishing 再 BootNotification） |
 | steps[].manual | 否 | 该步需要人工操作时的提示，如「请插入 1 号枪」「请刷卡」。等待期间显示在测试页的进度条上 |
-| steps[].match | 否 | **应答内容断言**：CALLRESULT/CALLERROR 的 payload 必须满足这些字段，如 `{"status":"Accepted"}`。只能用于等应答的步骤（B 类或 `advance_on=conf`）；不写则只校验"收到了应答"。四种取值写法见下方「match 的取值写法」 |
-| steps[].await | B/C 必填 | `{action, match, timeout, on_timeout}`：`action` 与 `match` 均为必填（匹配条件不能为空），timeout null=不限，on_timeout 默认 fail |
+| steps[].deviations | 否 | 差异白名单，见「按固件定制」 |
+
+`do` 与 `wait` 都不写的步骤是**人工观察步骤**：跑 `wait_seconds` 秒，判定时要求客户端上报执行结果。
+
+#### wait 的字段
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| source | 否 | 默认 `ocpp`；CAN/JLink 适配器接入后扩展 |
+| reply_to | 二选一 | 等 `do[i]` 这条请求的应答（CALLRESULT/CALLERROR）；与 `action` 互斥 |
+| action | 二选一 | 等桩主动上来的报文（如 `StatusNotification`） |
+| match | 否 | **内容断言**：payload 必须满足这些字段；不写则只校验"收到了" |
+| timeout | 否 | 秒；`null` 或不写 = 不限（受运行时硬上限 300s） |
+| on_timeout | 否 | `fail`（默认）/ `continue` / `abort` |
+| expect | 否 | `present`（默认，等到为止）/ `absent`（窗口内不应出现） |
+| count | 否 | 等到 N 条匹配报文（默认 1）；`absent` 时只能为 1 |
 
 ### match 的取值写法
 
@@ -223,8 +208,8 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 数组默认仍按整体相等，需要"元素里有一条满足"时用 `$elem`（外壳仍须是数组）。
 
 不要用 `$in` 去"放宽一个已经明确的断言"——它只用来表达**规范本身允许的多种结果**。
-一致性用例（`资料/测试模式开发/OCPP1.6_协议一致性用例.xlsx`）就是按这个口径写的：
-断言枚举集合与必填字段，不断言厂商特定的拒绝时机或具体数值。
+一致性套件就是按这个口径写的：断言枚举集合与必填字段，
+不断言厂商特定的拒绝时机或具体数值。
 
 ### 按固件定制：一致性矩阵与 profile
 
@@ -246,7 +231,7 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 无 profile 时为 `OCPP-1.6J`）。测试记录按它落库，页面可按档案筛记录，结果区按它
 汇总被收窄的断言。
 
-生成脚本按 `references/conformance-matrix.json` 强制以下规则：
+生成脚本按所选协议包的 `matrix.json` 强制以下规则：
 
 | 允许 | 结果 |
 |---|---|
@@ -263,15 +248,15 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 
 ### 规则
 
-1. **B 类**：先发 `frame`，等 conf 后再等 `await`；`interval`（send_after）与 `await.timeout` 是两个独立参数，间隔不能替代等待。
-2. **C 类**：没有 `frame`，只等 `await`；间隔不适用于 C，由 `await.timeout` 单独控制。
-3. **准备报文**写成 `stage: setup` 的步骤，与正式步骤共用同一状态机、间隔与超时配置；准备序列里某步是 B 类时，后续步骤必须等它的 await 结束/超时才会推进。
+1. **do 与 wait 是两件事**：发一帧只等应答 → `do` + `wait{reply_to:0}`；发了再等桩主动上报 → `do` + 两条 `wait`；什么都不发只等 → 只有 `wait{action}`。
+2. **reply_to 与 action 二选一**：`reply_to` 是 `do` 的下标；`action` 用于桩主动上报。两个都不写会被拒绝。
+3. **准备报文**写成 `stage: setup` 的步骤，与正式步骤共用同一套 do/wait 与超时。
 4. **超时声明必须绑定 action + match**，不能只写 action 名（例如 `StatusNotification` 要带 `connectorId`/`status`）。match 按协议字段名写（camelCase），服务端内部记录是 snake_case，运行时会自动对应两种写法。
-5. **预期应答必须断言**：用例表里的“预期应答”（Accepted/Rejected…）要落到某一步的 `match` 上，否则运行时不比对应答内容——Accepted 和 Rejected 都算通过。
-   `match` 断言的是**平台收到的应答**，`await.match` 断言的是**桩主动上报的报文**，B 类步骤上两者可以同时出现（见上面示例）。
+5. **预期应答必须断言**：用例表里的“预期应答”（Accepted/Rejected…）要落到某个 `wait.match` 上，否则运行时不比对应答内容——Accepted 和 Rejected 都算通过。
+   `reply_to` 的 match 断言**平台收到的应答**；`action` 的 match 断言**桩主动上报的报文**；同一步里两者可以同时出现（见上面示例）。
 6. `timeout: null` 表示不限，运行时受硬上限（默认 300s，`OCPP_TEST_HARD_CAP_SECONDS` 可配）约束，触发时记录审计事件。
-7. 纯平台主动、无需等待的用例可以省略步骤定义（旧格式按 A 类执行）；一旦出现“桩主动/等待/间隔/超时”，必须声明。
-8. A/B/C 可以任意交错，测试端按每步声明独立推进。
+7. **每条用例都必须写步骤定义**。纯平台主动也要写成 `do`（可以没有 `wait`）；观察类写成空 `do` + 空 `wait` 的步骤。没有步骤定义的用例导入会被拒绝——不再从“下发报文”和文字里猜执行顺序。
+8. `do` 与 `wait` 都可以有多个：一个激励对应多个观测、或先发两条再等，都写在同一步；`order` 约束先后。
 9. **本 skill 的生成脚本直接引用 `services/step_schema.py`**（语义唯一来源），必须在项目根目录运行；改字段时只改这一个模块，测试端与生成脚本同时生效。导入端使用同一套校验：步骤定义语义不通过会**拒绝整份文件**（不再只是警告）。
 10. 契约测试：`python tests/test_step_schema.py`、`python tests/test_verdict.py` 与 `node --test tests/js/runner.test.js` 使用同一批 fixture，任一侧改语义都会被发现。
     改完生成脚本或步骤语义后跑 `python tests/run_all.py`（全量回归：单元 + MCP + 与 CP Studio 的交叉验证）。
@@ -283,14 +268,16 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
     - 停充电用 `<RUN_TRANSACTION_ID>` 占位符，执行时会代入本用例内桩上报的交易号，不要写死
     - 在用例**中间**就用它（RemoteStart → 等 StartTransaction → 再 RemoteStop）时，该步必须加 `interval`（建议 1s）：交易号在平台对 StartTransaction 的应答里，应答还没落库时占位符会解析成 0，RemoteStop 会被 Rejected——这是一次真实的假失败
 12. **用例之间必须自己清场**：套件是顺序执行的，前一条留下的预约/曲线会污染后一条（实测：一条 2 小时有效期的预约让其后 6 条 RSV 用例全部 `Occupied`）。
-    - 预约类：`expiryDate` 用 `<NOW+120s>` 这类短值；开头加一步 `CancelReservation`（用本条要用的 reservationId，`advance_on: interval` 不校验结果）
+    - 预约类：`expiryDate` 用 `<NOW+120s>` 这类短值；开头加一步 `CancelReservation`（用本条要用的 reservationId，只发不等，不校验结果）
     - 曲线类：开头加一步 `ClearChargingProfile {}`（同上，不校验结果）
     - 断言"已经被占用/已经存在"的用例，必须自己先用 setup 制造该状态，不要依赖前一条用例的残留
 13. **验证"设备不应答"时**：该步用 `on_timeout: "continue"`（不是 fail），后面再跟一步正常报文验证设备仍存活。否则用例必然红，判定语义是反的。
 14. **任何设备行为断言都要有依据**（不限正负）。写预期之前先给出依据，三选一：
-    - **规范条款**：OCPP 1.6 哪一章、哪条约束（首选）；
-    - **固件实现**：能在源码里找到对应分支，注明 `文件:行`；
-    - **实测探针**：没有源码或文档时，手发一帧看设备实际怎么回，把观测结果写进「判定依据」列。
+    - **规范条款**（首选）：1.6 写 OCPP 1.6 Part 2 的章节/条款；2.0.1 写 OCPP 2.0.1 Part 2 的章节/条款。
+      两版结论不能互相套用——枚举、字段名、交易模型都不同；
+    - **固件实现**：能在源码里找到对应分支，注明 `文件:path:行`；
+    - **实测探针**：没有源码或文档时，手发一帧看设备实际怎么回，把观测结果写进「判定依据」列；
+      必须写明协议版本与设备型号。
     两个实例（都是"想当然"翻车的）：
     - 假设「带时区偏移的时间串应被拒」→ 固件 `StringToUtcSec` 明确解析 `±HH:MM`，设备接受才是对的，用例成了伪失败；
     - 假设「Heartbeat 一定会被应答」→ 实测某固件对平台下发的 Heartbeat 完全不回，而同一连接上 GetConfiguration 正常。
@@ -313,10 +300,10 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 
 | 类型 | 特征 | 怎么写 |
 |---|---|---|
-| **被动型（全自动）** | 只靠平台下发报文 + 等 CALLRESULT 就能判定 | 默认形态，`advance_on: conf` + `match` |
-| **主动型（需人工配合）** | 要等桩**主动**上报（插枪→StatusNotification、刷卡→StartTransaction、插枪→Preparing…） | C 类 `await` + `manual` 提示 + 放宽 `await.timeout`（建议 300s） |
+| **被动型（全自动）** | 只靠平台下发报文 + 等 CALLRESULT 就能判定 | 默认形态：`do` + `wait{reply_to:0, match}` |
+| **主动型（需人工配合）** | 要等桩**主动**上报（插枪→StatusNotification、刷卡→StartTransaction、插枪→Preparing…） | `wait{action, match}` + `manual` 提示 + 放宽 `wait.timeout`（建议 300s） |
 
-主动型用例的执行语义（脚本对 `StartTransaction` / `StatusNotification` 的 await 会自动补 `manual` 提示，并把 `<60s` 的超时放宽到 300s）：
+主动型用例的执行语义（脚本对 `StartTransaction` / `StatusNotification` 的 wait 会自动补 `manual` 提示，并把 `<60s` 的超时放宽到 300s）：
 - 等待期间页面会显示「第 N 步 · 等待 StatusNotification · 请插入 1 号枪」，测试者照着做；
 - 页面会自动接上正在跑的测试、一条结束自动切到下一条，**不需要刷新**；横幅上的「跳过本用例」随时可点；点下后按钮立即变为「已请求跳过，等待执行器收尾…」，通常 1~2 秒内横幅会收起，不需要重复点击；
 - 桩一上报就**立刻推进**到下一步，不会白等到超时；
@@ -326,7 +313,7 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
   - 已经开跑、在**等桩上报** → 记为 **异常**（`abnormal`，人工中止）：用例跑了一半。
   两种都不算通过，也不算设备失败。
 
-因此主动型用例的 `await.timeout` 要按"人走到桩前操作"来留时间（插拔枪 30~120s，刷卡 10~30s），不要沿用平台消息的 10s。
+因此主动型用例的 `wait.timeout` 要按"人走到桩前操作"来留时间（插拔枪 30~120s，刷卡 10~30s），不要沿用平台消息的 10s。
 
 ### 充电的启动与结束（写用例时必须分清来源）
 
@@ -335,9 +322,9 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 | 场景 | 用例特征 | 怎么结束 | cleanup |
 |---|---|---|---|
 | **平台远程启动** | 报文含 `RemoteStartTransaction` | 平台发 `RemoteStopTransaction`（需要交易号） | 自动生成，交易号用 `<RUN_TRANSACTION_ID>` |
-| **桩本地启动**（插枪/刷卡） | 步骤里 `await StartTransaction`，配 `manual` 操作提示 | 同样用 `RemoteStopTransaction`——本地结束需要人去桩上操作，测试里不用 | 自动生成，交易号同上 |
-| **只观察已有充电** | 只 `await MeterValues` / `StatusNotification` | 不停（不是本用例启动的） | 不加 |
-| **验证本地停止** | 步骤里 `await StopTransaction` | 由操作者在桩上结束 | 不加（加了会把被测动作顶掉） |
+| **桩本地启动**（插枪/刷卡） | 步骤里等 `StartTransaction`，配 `manual` 操作提示 | 同样用 `RemoteStopTransaction`——本地结束需要人去桩上操作，测试里不用 | 自动生成，交易号同上 |
+| **只观察已有充电** | 只等 `MeterValues` / `StatusNotification` | 不停（不是本用例启动的） | 不加 |
+| **验证本地停止** | 步骤里等 `StopTransaction` | 由操作者在桩上结束 | 不加（加了会把被测动作顶掉） |
 
 四条规则：
 
@@ -352,7 +339,7 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 - **可判定**：预期结果里有明确的 Accepted/Rejected、曲线取值、状态变化；"观察是否正常"不算。
   判定的落地方式是步骤上的 `match`：只写进"预期应答"列不会被执行器校验。
 - **负向用例必须复核原状**：拒绝后原曲线/预约是否保持，要有一步核查，否则测不出"先校验后清旧"这类问题。
-- **观察类步骤要可验证**：能由桩侧报文佐证的（状态变化、上报）写成 C 类 `await`；只能人工观察的（HMI、实际功率）必须写明确判定标准，运行时会校验其等待时长，不要写"观察是否正常"这类不可判定描述。
+- **观察类步骤要可验证**：能由桩侧报文佐证的（状态变化、上报）写成 `wait{action, match}`；只能人工观察的（HMI、实际功率）必须写明确判定标准，运行时会校验其等待时长，不要写"观察是否正常"这类不可判定描述。
 - **时序类用例留余量**：验证「到期 / 超时 / 自动清除」时，等待时长要比时限长出一截（例：有效期 `<NOW+60s>`、等待 120s），不要卡在边界那一秒——设备多半按秒级定时器清理，边界上必然出现竞态（实测 RSV-16 就是这么假失败的）。
 - **边界成对**：同一规则的合法值与非法值尽量同时覆盖（limit=10000 / -1 / 0 / 4.15）。
 - **判定值避开默认值**：限值、功率类用例的预期数值不能等于**该机型**的默认值，否则"曲线未生效、回落到默认值"与"曲线生效、数值恰好相同"无法区分。默认值写在「前置条件」里（来自设备铭牌或厂商文档，不是猜的），判定值取一个与默认值和基线值都不同的数。
@@ -364,7 +351,7 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 
 ```json
 {
-  "output": "资料/测试模式开发/测试用例_xxx.xlsx",
+  "output": "输出目录/测试用例_xxx.xlsx",
   "protocol": "1.6",
   "cases": [
     {
@@ -387,12 +374,15 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
         "budget_seconds": 120,
         "setup_on_fail": "abort",
         "steps": [
-          {"no": 1, "stage": "assert", "text": "下发 connectorId=3 的曲线", "kind": "A",
-           "advance_on": "conf", "frame": "[2,\"SCP-40\",\"SetChargingProfile\",{...}]",
-           "interval": {"mode": "static", "seconds": 1}, "conf_timeout": 10, "on_timeout": "fail"},
-          {"no": 2, "stage": "assert", "text": "查询 1 号组合曲线", "kind": "A",
-           "advance_on": "conf", "frame": "[2,\"SCP-40-Q1\",\"GetCompositeSchedule\",{...}]",
-           "interval": {"mode": "dynamic", "seconds": 1}, "conf_timeout": 10, "on_timeout": "fail"}
+          {"no": 1, "stage": "assert", "text": "下发 connectorId=3 的曲线",
+           "do": [{"source": "ocpp", "frame": "[2,\"SCP-40\",\"SetChargingProfile\",{...}]",
+                   "interval": {"mode": "static", "seconds": 1}}],
+           "wait": [{"source": "ocpp", "reply_to": 0, "match": {"status": "Rejected"},
+                     "timeout": 10, "on_timeout": "fail"}]},
+          {"no": 2, "stage": "assert", "text": "查询 1 号组合曲线",
+           "do": [{"source": "ocpp", "frame": "[2,\"SCP-40-Q1\",\"GetCompositeSchedule\",{...}]",
+                   "interval": {"mode": "dynamic", "seconds": 1}}],
+           "wait": [{"source": "ocpp", "reply_to": 0, "timeout": 10, "on_timeout": "fail"}]}
         ]
       }
     }
@@ -403,25 +393,26 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 }
 ```
 
-`protocol`（默认 `"1.6"`）：`"2.0.1"` 时换用 2.0.1 的自动推导（见「一之三」），档案标签也变成 `OCPP-2.0.1`。
+`protocol`（默认 `"1.6"`）：选择协议包（见「一之三」）。两版各自有矩阵、规则与骨架，不支持的协议直接报错。
 
 `auto_require` / `auto_manual` / `auto_cleanup`（默认 true）：是否按本项目固件的经验自动推导门禁与人工提示。
 换到别的机型/平台时应设为 `false`，改为逐条手写，避免把上一台设备的结论当标准。
 
 `help` 可省略（脚本带默认说明页）。`templates` 会写进“报文模板”页，测试页可下拉带入。
-`step_defs` 可省略（纯平台主动用例）；出现桩主动/等待/间隔/超时时按第四节填写，脚本会校验结构。
+`step_defs` 必填（纯平台主动也要写 `do`）；结构见第四节，脚本会按协议包校验。
 
 ### 维护本 skill 自身
 
 改了 `scripts/build_cases_xlsx.py`（说明页默认内容、校验规则、自动推导）或用例字段后：
 
 1. 更新本文件：字段表、规则、下面的检查清单。
-2. 重新生成两个产物：`资料/测试模式开发/测试用例模板.xlsx` 与 `测试用例_示例.xlsx`。
-   示例直接跑 `references/spec-example.json`；模板从现有内容反推 spec 生成
-   （`auto_require` / `auto_manual` 关掉，`auto_cleanup` 开着，保证收尾齐全），
-   除新增项外逐字段保持不变（含说明页）。
-3. 模板结构保持「严格基线用例 + 一条设备差异示例（CASE-006 这种）」；厂商取值只放示例，不写进基线。
-4. 跑 `tests/test_case_generator.py`、`tests/test_step_schema.py`、`tests/test_mcp_e2e.py`。
+2. 重新生成：两版骨架 `references/protocols/*/skeleton.xlsx`（改同名 `.json` 后跑生成器）、
+   示例 `测试用例_示例.xlsx`。
+3. 改过 schema 或矩阵口径：跑 `python tools/gen_matrix.py 2.0.1` 重新生成 2.0.1 矩阵；
+   1.6 的 `actions` 人工维护，`requests` 由同一脚本生成后合并。
+4. 骨架结构保持「严格基线用例 + 一条设备差异示例」；厂商取值只放示例，不写进基线。
+5. 跑 `tests/test_case_generator.py`（含 1.6/2.0.1 两套矩阵与协议守卫）、
+   `tests/test_step_schema.py`、`tests/test_mcp_e2e.py`。
 
 ## 七、交付前检查清单
 
@@ -433,17 +424,18 @@ CASE-006 演示按设备档案收窄断言——`profile` 为 `OCPP-1.6J-<设备
 - [ ] 前置条件要求的已有状态，能在 `prepare`（或 setup 步骤）里找到对应报文
 - [ ] 步骤里提到的每个服务端动作（查询/清除/下发）都有对应帧，脚本无 `[warn]` 遗漏提示
 - [ ] 判定值/预期数值与设备默认值（额定功率、默认限值）及基线值都不同，不会与"未生效回默认"混淆
-- [ ] 有桩主动/等待的用例填写了步骤定义：A/B/C 与 advance_on 明确，B/C 的 await 绑定 action + match 与 timeout
+- [ ] 每条用例都有步骤定义：do/wait 明确，wait 绑定 reply_to 或 action + match 与 timeout
 - [ ] 预期应答是 Accepted/Rejected 等状态值的步骤，写了 `match` 断言（脚本会给出 warn）
 - [ ] 预约/曲线类用例在开头有清场步骤，预约有效期用的是短时间（`<NOW+120s>` 量级）
 - [ ] 用例结束前能恢复现场：启动过充电/下发过曲线/建立过预约的，`cleanup` 里都有对应报文（脚本自动生成，需核对）
-- [ ] 启动充电的用例：远程启动后跟了一步 `StartTransaction` 等待；`cleanup` 用的是 `RemoteStopTransaction` + `<RUN_TRANSACTION_ID>`（不要写死交易号）
+- [ ] 启动充电的用例：远程启动后跟了一步等交易开始的步骤；`cleanup` 用协议包对应的停止报文（1.6 `RemoteStopTransaction` / 2.0.1 `RequestStopTransaction`），交易号用 `<RUN_TRANSACTION_ID>`，不要写死
 - [ ] 预约/远程启动用例声明了 `require`（前置条件写"枪空闲"时脚本会自动加）
-- [ ] 要等桩主动上报纸文的步骤写了 `manual` 操作提示，且 `await.timeout` 足够人操作（≥60s）
+- [ ] 要等桩主动上报纸文的步骤写了 `manual` 操作提示，且 `wait.timeout` 足够人操作（≥60s）
 - [ ] 验证"无应答"的步骤用了 `on_timeout: continue`，且有后续步骤证明设备仍存活
-- [ ] C 类步骤不带 frame、不带 interval；准备步骤用 stage=setup 并声明 setup_on_fail
+- [ ] 只等不发的步骤不写 `do`；纯发送（`do` 不写 `wait`）只用于不校验应答的造数据/清场步骤；准备步骤用 stage=setup 并声明 setup_on_fail
 - [ ] **2.0.1 套件**：`protocol` 写 `2.0.1`；交易用 `TransactionEvent`、远程启停用 `Request*Transaction`、
-      枪口号用 `evseId`；`cleanup` 里的停止报文是 `RequestStopTransaction` 且交易号带引号
+      枪口号用 `evseId`；`cleanup` 里的停止报文是 `RequestStopTransaction` 且交易号带引号；
+      脚本无协议外枚举 / 跨协议动作的 error（协议边界用例需显式 `allow_foreign_actions`）
 - [ ] 改过桩上变量（`SetVariables`）的用例，`cleanup` 里把它写回原值，否则第二次跑会红
 - [ ] 前后连跑两遍全绿（第二次跑才是"用例自清场"的真正验收）
 - [ ] 文件已生成，路径已告知用户，并提示在测试模式页面导入

@@ -519,6 +519,27 @@ class ChargePointHandler(BaseChargePoint):
         publish(OcppMessage(charge_box_id=self.id, direction="OUT", action="Raw Send", payload={"data": raw_data[:500]}))
         await self._connection.send(raw_data)
 
+    async def send_test_frame(self, raw_data: str):
+        """测试模式：按原始字节下发 CALL，并登记待应答（否则桩的 CALLRESULT 无法归属）
+
+        与 send_raw 的区别：不额外发一条 "Raw Send" 污染报文流，且 msg_id → action
+        会进 _pending_actions，route_message 才能把应答标成 "Action (CALLRESULT)"。
+        """
+        try:
+            parsed = json.loads(raw_data)
+        except Exception:
+            parsed = None
+        publish_raw(self.id, "OUT", raw_data)
+        if isinstance(parsed, list) and len(parsed) >= 3 and parsed[0] == 2:
+            msg_id, action = str(parsed[1]), str(parsed[2])
+            payload = parsed[3] if len(parsed) > 3 else {}
+            self._pending_actions[msg_id] = action
+            publish(OcppMessage(charge_box_id=self.id, direction="OUT",
+                                action=f"{action} (CALL)",
+                                payload=payload if isinstance(payload, dict) else {"raw": str(payload)},
+                                msg_type=2))
+        await self._connection.send(raw_data)
+
     async def send_custom_message(self, action: str, payload: dict):
         """下发经格式校验的自定义 CALL（payload 为 wire camelCase）"""
         return await self._raw_call(action, payload)

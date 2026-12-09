@@ -79,11 +79,52 @@ def _migrate_columns(sync_conn):
         pass
 
 
+def _migrate_test_schema(sync_conn):
+    """步骤定义 v2（A/B/C）→ v3（do/wait）。
+
+    幂等：只改写仍带 kind/advance_on 的旧结构。必须在任何会触发判定的路径
+    （mark_stale_runs / 租约过期复核）之前跑完，否则旧 plan_json 会被当 v3 解释。
+    """
+    import json as _json
+    from services.step_schema import upgrade_v2
+
+    def upgraded(raw):
+        try:
+            data = _json.loads(raw or "")
+        except Exception:
+            return None
+        if not isinstance(data, dict):
+            return None
+        steps = data.get("steps") or []
+        has_kind = any(isinstance(s, dict) and ("kind" in s or "advance_on" in s)
+                       for s in steps)
+        try:
+            ver = int(data.get("schema_version")) if data.get("schema_version") is not None else 0
+        except (TypeError, ValueError):
+            ver = 0
+        if not (has_kind or 0 < ver <= 2):
+            return None
+        return _json.dumps(upgrade_v2(data), ensure_ascii=False)
+
+    for table, col in (("test_cases", "step_defs"), ("test_runs", "plan_json")):
+        rows = sync_conn.exec_driver_sql(
+            f"SELECT id, {col} FROM {table} WHERE coalesce({col}, '') <> ''").fetchall()
+        for rid, raw in rows:
+            new = upgraded(raw)
+            if new:
+                sync_conn.exec_driver_sql(
+                    f"UPDATE {table} SET {col} = ? WHERE id = ?", (new, rid))
+
+
 async def init_db():
-    """创建所有表 + 轻量列迁移"""
+    """创建所有表 + 轻量列迁移 + 步骤定义版本迁移"""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await conn.run_sync(_migrate_columns)
+        try:
+            await conn.run_sync(_migrate_test_schema)
+        except Exception as e:                     # 迁移失败不阻塞启动，但要留下记录
+            print(f"[db] 步骤定义 v2→v3 迁移失败：{e}", flush=True)
 
 
 async def get_session() -> AsyncSession:

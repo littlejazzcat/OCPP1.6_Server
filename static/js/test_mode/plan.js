@@ -1,26 +1,46 @@
-// 测试计划渲染适配：只把服务端编译好的 plan 转成展示结构，不做 A/B/C 语义判断
+// 测试计划渲染适配：只把服务端编译好的 plan 转成展示结构，不做执行语义判断
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.TestPlan = factory();
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
+  function secondsText(t) {
+    return t == null ? '不限' : (Number(t) + 's');
+  }
+
   function adaptPlanForRender(plan) {
     const steps = (plan && plan.steps) || [];
     return steps.map(function (s) {
-      const extra = [
-        s.stage === 'setup' ? '准备' : '验证',
-        s.interval && Number(s.interval.seconds) > 0
-          ? '间隔 ' + s.interval.seconds + 's(' + (s.interval.mode === 'dynamic' ? '动态' : '静态') + ')'
-          : '',
-        s.await
-          ? '等 ' + s.await.action + (s.await.timeout == null ? '（不限）' : '（' + s.await.timeout + 's）')
-          : '',
-        s.frame && s.conf_timeout != null ? '应答 ' + s.conf_timeout + 's' : '',
-      ].filter(Boolean).join(' · ');
+      const actions = s.do || [];
+      const waits = s.wait || [];
+      const parts = [];
+
+      if (actions.length === 1) parts.push('发 ' + (s.action || '报文'));
+      else if (actions.length > 1) parts.push('发 ' + actions.length + ' 条');
+      const interval = actions.length ? (actions[0].interval || null) : null;
+      if (interval && Number(interval.seconds) > 0) {
+        parts.push('间隔 ' + interval.seconds + 's(' + (interval.mode === 'dynamic' ? '动态' : '静态') + ')');
+      }
+      waits.forEach(function (w) {
+        if (w.expect === 'absent') {
+          parts.push('不应出现 ' + (w.action || '报文') + '（' + secondsText(w.timeout) + '）');
+        } else if (w.reply_to != null) {
+          parts.push('等应答（' + secondsText(w.timeout) + '）');
+        } else {
+          parts.push('等 ' + (w.action || '上报')
+            + (Number(w.count) > 1 ? ' ×' + w.count : '')
+            + '（' + secondsText(w.timeout) + '）');
+        }
+      });
+
+      const mode = actions.length && waits.length ? 'both'
+        : actions.length ? 'do'
+        : waits.length ? 'wait' : 'observe';
       return Object.assign({}, s, {
         stageText: s.stage === 'setup' ? '准备' : '验证',
-        extraText: extra,
+        extraText: parts.join(' · '),
+        mode: mode,
       });
     });
   }

@@ -1,0 +1,700 @@
+{
+  "version": 1,
+  "basis": "actions 为人工维护（含协议语义条目，如 unknownKey 必须出现）；requests 由 ocpp 包自带的 OCPP 1.6 请求 schema 生成。",
+  "must_not_relax": [
+    "messageId",
+    "action",
+    "errorCode",
+    "transactionId"
+  ],
+  "actions": {
+    "Reset": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected"
+        ]
+      }
+    },
+    "UnlockConnector": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Unlocked",
+          "UnlockFailed",
+          "NotSupported"
+        ]
+      }
+    },
+    "ChangeAvailability": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected",
+          "Scheduled"
+        ]
+      }
+    },
+    "ChangeConfiguration": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected",
+          "RebootRequired",
+          "NotSupported"
+        ]
+      }
+    },
+    "GetConfiguration": {
+      "unknownKey": {
+        "kind": "must",
+        "note": "请求了但不支持的键必须出现在这里"
+      },
+      "configurationKey": {
+        "kind": "may",
+        "note": "返回哪些键、value 取什么值由实现决定"
+      }
+    },
+    "ClearCache": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected"
+        ]
+      }
+    },
+    "DataTransfer": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected",
+          "UnknownMessageId",
+          "UnknownVendorId"
+        ]
+      }
+    },
+    "RemoteStartTransaction": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected"
+        ]
+      }
+    },
+    "RemoteStopTransaction": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected"
+        ]
+      }
+    },
+    "TriggerMessage": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected",
+          "NotImplemented"
+        ]
+      }
+    },
+    "UpdateFirmware": {},
+    "GetDiagnostics": {
+      "fileName": {
+        "kind": "may",
+        "note": "可选字段"
+      }
+    },
+    "GetLocalListVersion": {
+      "listVersion": {
+        "kind": "must",
+        "note": "整数，本地列表版本初始为 0"
+      }
+    },
+    "SendLocalList": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Failed",
+          "NotSupported",
+          "VersionMismatch"
+        ]
+      }
+    },
+    "ReserveNow": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Faulted",
+          "Occupied",
+          "Rejected",
+          "Unavailable"
+        ]
+      }
+    },
+    "CancelReservation": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected"
+        ]
+      }
+    },
+    "SetChargingProfile": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected",
+          "NotSupported"
+        ]
+      }
+    },
+    "ClearChargingProfile": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Unknown"
+        ]
+      }
+    },
+    "GetCompositeSchedule": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Accepted",
+          "Rejected"
+        ]
+      },
+      "connectorId": {
+        "kind": "may",
+        "note": "可选；Accepted 时应回填请求的枪号"
+      },
+      "scheduleStart": {
+        "kind": "may"
+      },
+      "chargingSchedule": {
+        "kind": "may",
+        "note": "Accepted 时必填，内容随曲线而定"
+      }
+    }
+  },
+  "requests": {
+    "Authorize": {
+      "idTag": {
+        "kind": "must"
+      }
+    },
+    "BootNotification": {
+      "chargePointVendor": {
+        "kind": "must"
+      },
+      "chargePointModel": {
+        "kind": "must"
+      },
+      "chargePointSerialNumber": {
+        "kind": "may"
+      },
+      "chargeBoxSerialNumber": {
+        "kind": "may"
+      },
+      "firmwareVersion": {
+        "kind": "may"
+      },
+      "iccid": {
+        "kind": "may"
+      },
+      "imsi": {
+        "kind": "may"
+      },
+      "meterType": {
+        "kind": "may"
+      },
+      "meterSerialNumber": {
+        "kind": "may"
+      }
+    },
+    "CancelReservation": {
+      "reservationId": {
+        "kind": "must"
+      }
+    },
+    "CertificateSigned": {
+      "certificateChain": {
+        "kind": "must"
+      }
+    },
+    "ChangeAvailability": {
+      "connectorId": {
+        "kind": "must"
+      },
+      "type": {
+        "kind": "must",
+        "values": [
+          "Inoperative",
+          "Operative"
+        ]
+      }
+    },
+    "ChangeConfiguration": {
+      "key": {
+        "kind": "must"
+      },
+      "value": {
+        "kind": "must"
+      }
+    },
+    "ClearChargingProfile": {
+      "id": {
+        "kind": "may"
+      },
+      "connectorId": {
+        "kind": "may"
+      },
+      "chargingProfilePurpose": {
+        "kind": "may",
+        "values": [
+          "ChargePointMaxProfile",
+          "TxDefaultProfile",
+          "TxProfile"
+        ]
+      },
+      "stackLevel": {
+        "kind": "may"
+      }
+    },
+    "DataTransfer": {
+      "vendorId": {
+        "kind": "must"
+      },
+      "messageId": {
+        "kind": "may"
+      },
+      "data": {
+        "kind": "may"
+      }
+    },
+    "DeleteCertificate": {
+      "certificateHashData": {
+        "kind": "must"
+      }
+    },
+    "DiagnosticsStatusNotification": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Idle",
+          "Uploaded",
+          "UploadFailed",
+          "Uploading"
+        ]
+      }
+    },
+    "ExtendedTriggerMessage": {
+      "requestedMessage": {
+        "kind": "must",
+        "values": [
+          "BootNotification",
+          "LogStatusNotification",
+          "FirmwareStatusNotification",
+          "Heartbeat",
+          "MeterValues",
+          "SignChargePointCertificate",
+          "StatusNotification"
+        ]
+      },
+      "connectorId": {
+        "kind": "may"
+      }
+    },
+    "FirmwareStatusNotification": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Downloaded",
+          "DownloadFailed",
+          "Downloading",
+          "Idle",
+          "InstallationFailed",
+          "Installing",
+          "Installed"
+        ]
+      }
+    },
+    "GetCompositeSchedule": {
+      "connectorId": {
+        "kind": "must"
+      },
+      "duration": {
+        "kind": "must"
+      },
+      "chargingRateUnit": {
+        "kind": "may",
+        "values": [
+          "A",
+          "W"
+        ]
+      }
+    },
+    "GetConfiguration": {
+      "key": {
+        "kind": "may"
+      }
+    },
+    "GetDiagnostics": {
+      "location": {
+        "kind": "must"
+      },
+      "retries": {
+        "kind": "may"
+      },
+      "retryInterval": {
+        "kind": "may"
+      },
+      "startTime": {
+        "kind": "may"
+      },
+      "stopTime": {
+        "kind": "may"
+      }
+    },
+    "GetInstalledCertificateIds": {
+      "certificateType": {
+        "kind": "must",
+        "values": [
+          "CentralSystemRootCertificate",
+          "ManufacturerRootCertificate"
+        ]
+      }
+    },
+    "GetLog": {
+      "log": {
+        "kind": "must"
+      },
+      "logType": {
+        "kind": "must",
+        "values": [
+          "DiagnosticsLog",
+          "SecurityLog"
+        ]
+      },
+      "requestId": {
+        "kind": "must"
+      },
+      "retries": {
+        "kind": "may"
+      },
+      "retryInterval": {
+        "kind": "may"
+      }
+    },
+    "InstallCertificate": {
+      "certificateType": {
+        "kind": "must",
+        "values": [
+          "CentralSystemRootCertificate",
+          "ManufacturerRootCertificate"
+        ]
+      },
+      "certificate": {
+        "kind": "must"
+      }
+    },
+    "LogStatusNotification": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "BadMessage",
+          "Idle",
+          "NotSupportedOperation",
+          "PermissionDenied",
+          "Uploaded",
+          "UploadFailure",
+          "Uploading"
+        ]
+      },
+      "requestId": {
+        "kind": "may"
+      }
+    },
+    "MeterValues": {
+      "connectorId": {
+        "kind": "must"
+      },
+      "transactionId": {
+        "kind": "may"
+      },
+      "meterValue": {
+        "kind": "must"
+      }
+    },
+    "RemoteStartTransaction": {
+      "connectorId": {
+        "kind": "may"
+      },
+      "idTag": {
+        "kind": "must"
+      },
+      "chargingProfile": {
+        "kind": "may"
+      }
+    },
+    "RemoteStopTransaction": {
+      "transactionId": {
+        "kind": "must"
+      }
+    },
+    "ReserveNow": {
+      "connectorId": {
+        "kind": "must"
+      },
+      "expiryDate": {
+        "kind": "must"
+      },
+      "idTag": {
+        "kind": "must"
+      },
+      "parentIdTag": {
+        "kind": "may"
+      },
+      "reservationId": {
+        "kind": "must"
+      }
+    },
+    "Reset": {
+      "type": {
+        "kind": "must",
+        "values": [
+          "Hard",
+          "Soft"
+        ]
+      }
+    },
+    "SecurityEventNotification": {
+      "type": {
+        "kind": "must"
+      },
+      "timestamp": {
+        "kind": "must"
+      },
+      "techInfo": {
+        "kind": "may"
+      }
+    },
+    "SendLocalList": {
+      "listVersion": {
+        "kind": "must"
+      },
+      "localAuthorizationList": {
+        "kind": "may"
+      },
+      "updateType": {
+        "kind": "must",
+        "values": [
+          "Differential",
+          "Full"
+        ]
+      }
+    },
+    "SetChargingProfile": {
+      "connectorId": {
+        "kind": "must"
+      },
+      "csChargingProfiles": {
+        "kind": "must"
+      }
+    },
+    "SignCertificate": {
+      "csr": {
+        "kind": "must"
+      }
+    },
+    "SignedFirmwareStatusNotification": {
+      "status": {
+        "kind": "must",
+        "values": [
+          "Downloaded",
+          "DownloadFailed",
+          "Downloading",
+          "DownloadScheduled",
+          "DownloadPaused",
+          "Idle",
+          "InstallationFailed",
+          "Installing",
+          "Installed",
+          "InstallRebooting",
+          "InstallScheduled",
+          "InstallVerificationFailed",
+          "InvalidSignature",
+          "SignatureVerified"
+        ]
+      },
+      "requestId": {
+        "kind": "may"
+      }
+    },
+    "SignedUpdateFirmware": {
+      "retries": {
+        "kind": "may"
+      },
+      "retryInterval": {
+        "kind": "may"
+      },
+      "requestId": {
+        "kind": "must"
+      },
+      "firmware": {
+        "kind": "must"
+      }
+    },
+    "StartTransaction": {
+      "connectorId": {
+        "kind": "must"
+      },
+      "idTag": {
+        "kind": "must"
+      },
+      "meterStart": {
+        "kind": "must"
+      },
+      "reservationId": {
+        "kind": "may"
+      },
+      "timestamp": {
+        "kind": "must"
+      }
+    },
+    "StatusNotification": {
+      "connectorId": {
+        "kind": "must"
+      },
+      "errorCode": {
+        "kind": "must",
+        "values": [
+          "ConnectorLockFailure",
+          "EVCommunicationError",
+          "GroundFailure",
+          "HighTemperature",
+          "InternalError",
+          "LocalListConflict",
+          "NoError",
+          "OtherError",
+          "OverCurrentFailure",
+          "PowerMeterFailure",
+          "PowerSwitchFailure",
+          "ReaderFailure",
+          "ResetFailure",
+          "UnderVoltage",
+          "OverVoltage",
+          "WeakSignal"
+        ]
+      },
+      "info": {
+        "kind": "may"
+      },
+      "status": {
+        "kind": "must",
+        "values": [
+          "Available",
+          "Preparing",
+          "Charging",
+          "SuspendedEVSE",
+          "SuspendedEV",
+          "Finishing",
+          "Reserved",
+          "Unavailable",
+          "Faulted"
+        ]
+      },
+      "timestamp": {
+        "kind": "may"
+      },
+      "vendorId": {
+        "kind": "may"
+      },
+      "vendorErrorCode": {
+        "kind": "may"
+      }
+    },
+    "StopTransaction": {
+      "idTag": {
+        "kind": "may"
+      },
+      "meterStop": {
+        "kind": "must"
+      },
+      "timestamp": {
+        "kind": "must"
+      },
+      "transactionId": {
+        "kind": "must"
+      },
+      "reason": {
+        "kind": "may",
+        "values": [
+          "EmergencyStop",
+          "EVDisconnected",
+          "HardReset",
+          "Local",
+          "Other",
+          "PowerLoss",
+          "Reboot",
+          "Remote",
+          "SoftReset",
+          "UnlockCommand",
+          "DeAuthorized"
+        ]
+      },
+      "transactionData": {
+        "kind": "may"
+      }
+    },
+    "TriggerMessage": {
+      "requestedMessage": {
+        "kind": "must",
+        "values": [
+          "BootNotification",
+          "DiagnosticsStatusNotification",
+          "FirmwareStatusNotification",
+          "Heartbeat",
+          "MeterValues",
+          "StatusNotification"
+        ]
+      },
+      "connectorId": {
+        "kind": "may"
+      }
+    },
+    "UnlockConnector": {
+      "connectorId": {
+        "kind": "must"
+      }
+    },
+    "UpdateFirmware": {
+      "location": {
+        "kind": "must"
+      },
+      "retries": {
+        "kind": "may"
+      },
+      "retrieveDate": {
+        "kind": "must"
+      },
+      "retryInterval": {
+        "kind": "may"
+      }
+    }
+  }
+}

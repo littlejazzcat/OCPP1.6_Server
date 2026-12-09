@@ -55,7 +55,7 @@ async def list_cases(module: str = "", q: str = "") -> dict:
 
 @mcp.tool()
 async def get_plan(case_id: str) -> dict:
-    """读取用例编译后的执行计划：步骤、推进方式（advance_on）、超时策略。"""
+    """读取用例编译后的执行计划：每步要发什么（do）、要等什么（wait）、超时策略。"""
     async with async_session() as db:
         case = await test_service.get_case(db, case_id)
     if case is None:
