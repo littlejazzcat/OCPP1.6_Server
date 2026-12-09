@@ -179,6 +179,8 @@ class ChargePointHandler(BaseChargePoint):
     @on(Action.heartbeat)
     async def on_heartbeat(self, call_unique_id: str = None, **kwargs):
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="Heartbeat (CALL)", payload={}))
+        if not await self._apply_handler_behavior("heartbeat"):
+            return None
         async with async_session() as db:
             await cp_service.update_heartbeat(db, self.id)
             await db.commit()
@@ -203,6 +205,8 @@ class ChargePointHandler(BaseChargePoint):
                 final_status = await auth_service.authorize(db, id_tag)
                 await db.commit()
         params = {"id_tag_info.status": final_status}
+        if cfg and cfg.cert_status and cfg.cert_status != "None":
+            params["id_tag_info.certificate_status"] = cfg.cert_status
         return await self._reply_configured("Authorize", call_result.Authorize, params, call_unique_id)
 
     @on(Action.start_transaction)
@@ -263,13 +267,18 @@ class ChargePointHandler(BaseChargePoint):
             if outcome == "stopped" and tx and self._charge_point_db_id:
                 await cp_service.update_connector_status(db, self._charge_point_db_id, tx.connector_id, "Available")
             await db.commit()
-        return await self._reply_configured("StopTransaction", call_result.StopTransaction, {}, call_unique_id)
+        params = {}
+        if cfg and cfg.status and cfg.status != "Accepted":
+            params["id_tag_info.status"] = cfg.status
+        return await self._reply_configured("StopTransaction", call_result.StopTransaction, params, call_unique_id)
 
     @on(Action.meter_values)
     async def on_meter_values(self, connector_id: int, meter_value: list, call_unique_id: str = None, **kwargs):
         transaction_id = kwargs.get("transaction_id")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="MeterValues (CALL)",
                             payload={"connector_id": connector_id, **kwargs, "meter_value": meter_value}))
+        if not await self._apply_handler_behavior("meter"):
+            return None
         skipped = 0
         async with async_session() as db:
             for sample in meter_value or []:
@@ -295,6 +304,8 @@ class ChargePointHandler(BaseChargePoint):
         logger.info(f"[{self.id}] StatusNotification: connector={connector_id}, status={status}, error={error_code}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="StatusNotification (CALL)",
                             payload={"connector_id": connector_id, "error_code": error_code, "status": status, **kwargs}))
+        if not await self._apply_handler_behavior("status"):
+            return None
         async with async_session() as db:
             if self._charge_point_db_id is None:
                 cp = await cp_service.get_by_charge_box_id(db, self.id)
@@ -309,20 +320,37 @@ class ChargePointHandler(BaseChargePoint):
         logger.info(f"[{self.id}] DataTransfer: vendor={vendor_id}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="DataTransfer (CALL)",
                             payload={"vendor_id": vendor_id, **kwargs}))
-        params = {"status": "Accepted"}
+        cfg = handler_config.get_config("data_transfer")
+        status = cfg.status if cfg and cfg.status else "Accepted"
+        if not await self._apply_handler_behavior("data_transfer"):
+            return None
+        params = {"status": status}
         return await self._reply_configured("DataTransfer", call_result.DataTransfer, params, call_unique_id)
 
     @on(Action.diagnostics_status_notification)
     async def on_diagnostics_status_notification(self, status: str, call_unique_id: str = None):
         logger.info(f"[{self.id}] DiagnosticsStatusNotification: status={status}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="DiagnosticsStatusNotification (CALL)", payload={"status": status}))
+        if not await self._apply_handler_behavior("diagnostics"):
+            return None
         return await self._reply_configured("DiagnosticsStatusNotification", call_result.DiagnosticsStatusNotification, {}, call_unique_id)
 
     @on(Action.firmware_status_notification)
     async def on_firmware_status_notification(self, status: str, call_unique_id: str = None):
         logger.info(f"[{self.id}] FirmwareStatusNotification: status={status}")
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="FirmwareStatusNotification (CALL)", payload={"status": status}))
+        if not await self._apply_handler_behavior("firmware"):
+            return None
         return await self._reply_configured("FirmwareStatusNotification", call_result.FirmwareStatusNotification, {}, call_unique_id)
+
+    @on(Action.log_status_notification)
+    async def on_log_status_notification(self, status: str, call_unique_id: str = None, **kwargs):
+        logger.info(f"[{self.id}] LogStatusNotification: status={status}")
+        publish(OcppMessage(charge_box_id=self.id, direction="IN", action="LogStatusNotification (CALL)",
+                            payload={"status": status, **kwargs}))
+        if not await self._apply_handler_behavior("log_status"):
+            return None
+        return await self._reply_configured("LogStatusNotification", call_result.LogStatusNotification, {}, call_unique_id)
 
     # ==================== 远程命令 ====================
 
@@ -398,6 +426,15 @@ class ChargePointHandler(BaseChargePoint):
             logger.warning(f"[{self.id}] {action}.conf 校验失败，改裸发: {e}")
             return await self._raw_result(action, payload, call_unique_id)
         return obj
+
+    async def _apply_handler_behavior(self, action: str) -> bool:
+        """应用 Handler 页的 Delay / Drop；返回 False 表示不应继续应答"""
+        cfg = handler_config.get_config(action)
+        if not cfg:
+            return True
+        if cfg.behavior == "Delay" and cfg.delay > 0:
+            await asyncio.sleep(cfg.delay)
+        return cfg.behavior != "Drop"
 
     async def send_from_config(self, action: str):
         """纯配置发送（Messages 页用，不带调用参数覆盖）"""

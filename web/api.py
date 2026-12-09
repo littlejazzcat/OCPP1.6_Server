@@ -401,11 +401,12 @@ async def api_get_handler_config():
 
 
 @app.post("/api/handler-config/{action}")
-async def api_set_handler_config(action: str, status: str = None, behavior: str = None, delay: int = 0, interval: int = None):
+async def api_set_handler_config(action: str, status: str = None, behavior: str = None, delay: int = 0, interval: int = None, cert_status: str = None):
     config = {}
     if status is not None: config["status"] = status
     if behavior is not None: config["behavior"] = behavior; config["delay"] = delay
     if interval is not None: config["interval"] = interval
+    if cert_status is not None: config["cert_status"] = cert_status
     handler_config.set_config(action, config)
     return handler_config.get_all_configs()
 

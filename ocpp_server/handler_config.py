@@ -10,6 +10,7 @@ class HandlerConfig:
     behavior: str = "Normal"
     delay: int = 0
     interval: int = 86400
+    cert_status: str = "None"
 
 
 # 全局 handler 配置（action → HandlerConfig）
@@ -32,9 +33,11 @@ def set_config(action: str, config: dict):
     existing.behavior = config.get("behavior", existing.behavior)
     existing.delay = config.get("delay", existing.delay)
     existing.interval = config.get("interval", existing.interval)
+    existing.cert_status = config.get("cert_status", existing.cert_status)
     _configs[action] = existing
 
 
 def get_all_configs() -> dict:
-    return {k: {"status": v.status, "behavior": v.behavior, "delay": v.delay, "interval": v.interval}
+    return {k: {"status": v.status, "behavior": v.behavior, "delay": v.delay,
+                "interval": v.interval, "cert_status": v.cert_status}
             for k, v in _configs.items()}

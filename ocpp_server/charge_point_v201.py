@@ -75,6 +75,8 @@ class ChargePointV201Handler(ChargePointHandler, BaseChargePointV201):
     @on(Action.heartbeat)
     async def on_heartbeat(self, call_unique_id: str = None, **kwargs):
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="Heartbeat (CALL)", payload={}))
+        if not await self._apply_handler_behavior("heartbeat"):
+            return None
         async with async_session() as db:
             await cp_service.update_heartbeat(db, self.id)
             await db.commit()
@@ -106,6 +108,8 @@ class ChargePointV201Handler(ChargePointHandler, BaseChargePointV201):
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="StatusNotification (CALL)",
                             payload=_wire({"evseId": evse_id, "connectorId": connector_id,
                                      "connectorStatus": connector_status, **kwargs})))
+        if not await self._apply_handler_behavior("status"):
+            return None
         # 2.0.1 用 evseId + connectorId 定位枪；库里只有 connectorId，单枪桩两者相同
         port = connector_id if connector_id is not None else evse_id
         if port is not None:
@@ -143,13 +147,19 @@ class ChargePointV201Handler(ChargePointHandler, BaseChargePointV201):
         # 薄层：只进报文流，不落 meter_value 表（那张表按 1.6 的 transactionId 关联）
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="MeterValues (CALL)",
                             payload=_wire({"evseId": evse_id, "meterValue": meter_value, **kwargs})))
+        if not await self._apply_handler_behavior("meter"):
+            return None
         return call_result.MeterValues()
 
     @on(Action.data_transfer)
     async def on_data_transfer(self, vendor_id: str, call_unique_id: str = None, **kwargs):
         publish(OcppMessage(charge_box_id=self.id, direction="IN", action="DataTransfer (CALL)",
                             payload=_wire({"vendorId": vendor_id, **kwargs})))
-        return call_result.DataTransfer(status="Accepted")
+        cfg = handler_config.get_config("data_transfer")
+        status = cfg.status if cfg and cfg.status else "Accepted"
+        if not await self._apply_handler_behavior("data_transfer"):
+            return None
+        return call_result.DataTransfer(status=status)
 
     # ==================== 未注册动作：能空应答就空应答 ====================
 

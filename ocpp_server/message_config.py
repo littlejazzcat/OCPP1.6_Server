@@ -374,6 +374,7 @@ REPLY_FIELD_DEFS: dict[str, dict[str, dict]] = {
                                            "ConcurrentTx": AuthorizationStatus.concurrent_tx}},
         "id_tag_info.expiry_date": {"type": "datetime", "required": False, "runtime": True},
         "id_tag_info.parent_id_tag": {"type": "string", "required": False, "runtime": True},
+        "id_tag_info.certificate_status": {"type": "string", "required": False, "runtime": True},
     },
     "StartTransaction": {
         "transaction_id": {"type": "integer", "required": True, "runtime": True},
@@ -409,7 +410,8 @@ REPLY_FIELD_DEFS: dict[str, dict[str, dict]] = {
 _REPLY_DEFAULTS: dict[str, dict[str, Any]] = {
     "BootNotification": {"current_time": "", "interval": "", "status": ""},
     "Heartbeat": {"current_time": ""},
-    "Authorize": {"id_tag_info.status": "", "id_tag_info.expiry_date": "", "id_tag_info.parent_id_tag": ""},
+    "Authorize": {"id_tag_info.status": "", "id_tag_info.expiry_date": "", "id_tag_info.parent_id_tag": "",
+                  "id_tag_info.certificate_status": ""},
     "StartTransaction": {"transaction_id": "", "id_tag_info.status": ""},
     "StopTransaction": {"id_tag_info.status": ""},
     "MeterValues": {},
@@ -497,6 +499,10 @@ def build_reply_payload(action: str, params: dict) -> dict:
     cfg = _reply_configs.get(action, {})
     payload: dict[str, Any] = {}
     for field, fcfg in cfg.items():
+        # 运行时显式参数优先：即使默认 present=False，也允许调用方临时带上该字段
+        if field in params and params[field] is not None:
+            payload[field] = _convert_reply(action, field, params[field])
+            continue
         if not fcfg.get("present", True):
             continue
         if not fcfg.get("value_present", True):
