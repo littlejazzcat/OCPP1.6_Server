@@ -1,0 +1,220 @@
+{
+  "output": "资料/测试模式开发/测试用例_示例.xlsx",
+  "cases": [
+    {
+      "case_id": "SCP-40",
+      "module": "SetChargingProfile",
+      "priority": "P1",
+      "core": false,
+      "name": "connectorId 越界（枪号 3）",
+      "precondition": "1/2 号枪空闲、未插枪；已用 ClearChargingProfile {} 清空历史曲线",
+      "steps": "1) 下发 connectorId=3 的 TxDefaultProfile；2) 记录应答；3) 查 1、2 号组合曲线确认均未变化；4) 再下发一条正常曲线确认设备未卡死",
+      "prepare": [
+        "[2,\"P-040\",\"ClearChargingProfile\",{}]"
+      ],
+      "messages": [
+        "[2,\"SCP-40\",\"SetChargingProfile\",{\"connectorId\":3,\"csChargingProfiles\":{\"chargingProfileId\":401,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"validFrom\":\"<NOW-1d>\",\"validTo\":\"<NOW+30d>\",\"chargingSchedule\":{\"duration\":3600,\"startSchedule\":\"<NOW-10m>\",\"chargingRateUnit\":\"W\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10000}]}}}]",
+        "[2,\"SCP-40-Q1\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":600,\"chargingRateUnit\":\"W\"}]",
+        "[2,\"SCP-40-Q2\",\"GetCompositeSchedule\",{\"connectorId\":2,\"duration\":600,\"chargingRateUnit\":\"W\"}]",
+        "[2,\"SCP-40-OK\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":402,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"validFrom\":\"<NOW-1d>\",\"validTo\":\"<NOW+30d>\",\"chargingSchedule\":{\"duration\":3600,\"startSchedule\":\"<NOW-10m>\",\"chargingRateUnit\":\"W\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10000}]}}}]"
+      ],
+      "expect": "Rejected",
+      "wait_seconds": 0,
+      "expected": "1) 应答 Rejected；2) 1/2 号组合曲线均无计划；3) 后续正常下发仍为 Accepted",
+      "criteria": "枪号超出物理连接器数必须拒绝，且不能误写到任意一把枪",
+      "step_defs": {
+        "budget_seconds": 180,
+        "setup_on_fail": "abort",
+        "conf_timeout": 10,
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 connectorId=3 的 TxDefaultProfile",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"SCP-40\",\"SetChargingProfile\",{\"connectorId\":3,\"csChargingProfiles\":{\"chargingProfileId\":401,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"validFrom\":\"<NOW-1d>\",\"validTo\":\"<NOW+30d>\",\"chargingSchedule\":{\"duration\":3600,\"startSchedule\":\"<NOW-10m>\",\"chargingRateUnit\":\"W\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10000}]}}}]",
+            "interval": {
+              "mode": "static",
+              "seconds": 1
+            },
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Rejected"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "查询 1、2 号组合曲线",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"SCP-40-Q1\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":600,\"chargingRateUnit\":\"W\"}]",
+            "interval": {
+              "mode": "dynamic",
+              "seconds": 1
+            },
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 3,
+            "stage": "assert",
+            "text": "再下发一条正常曲线确认设备未卡死",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"SCP-40-OK\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":402,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"validFrom\":\"<NOW-1d>\",\"validTo\":\"<NOW+30d>\",\"chargingSchedule\":{\"duration\":3600,\"startSchedule\":\"<NOW-10m>\",\"chargingRateUnit\":\"W\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10000}]}}}]",
+            "interval": {
+              "mode": "dynamic",
+              "seconds": 1
+            },
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "EFF-11",
+      "module": "有效期",
+      "priority": "P1",
+      "core": false,
+      "name": "validFrom 在未来时曲线不生效",
+      "precondition": "A 枪空闲；已清空历史曲线",
+      "steps": "1) 下发 validFrom=<NOW+1h> 的曲线；2) 记录应答；3) 立即查组合曲线；4) 插枪观察实际功率是否受限",
+      "prepare": [],
+      "messages": [
+        "[2,\"EFF-11\",\"SetChargingProfile\",{\"connectorId\":<CONNECTOR_ID>,\"csChargingProfiles\":{\"chargingProfileId\":402,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"validFrom\":\"<NOW+1h>\",\"validTo\":\"<NOW+30d>\",\"chargingSchedule\":{\"duration\":3600,\"startSchedule\":\"<NOW-10m>\",\"chargingRateUnit\":\"W\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10000}]}}}]",
+        "[2,\"EFF-11-Q\",\"GetCompositeSchedule\",{\"connectorId\":<CONNECTOR_ID>,\"duration\":600,\"chargingRateUnit\":\"W\"}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "应答 Accepted，但组合曲线不含该曲线（未到生效时间），实际功率不受 10kW 限制",
+      "criteria": "入库合法但尚未生效，重点看组合曲线与实际功率",
+      "step_defs": {
+        "budget_seconds": 120,
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 validFrom 在未来的曲线",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"EFF-11\",\"SetChargingProfile\",{\"connectorId\":1,\"csChargingProfiles\":{\"chargingProfileId\":403,\"stackLevel\":0,\"chargingProfilePurpose\":\"TxDefaultProfile\",\"chargingProfileKind\":\"Absolute\",\"validFrom\":\"<NOW+1h>\",\"validTo\":\"<NOW+30d>\",\"chargingSchedule\":{\"duration\":3600,\"startSchedule\":\"<NOW-10m>\",\"chargingRateUnit\":\"W\",\"chargingSchedulePeriod\":[{\"startPeriod\":0,\"limit\":10000}]}}}]",
+            "interval": {
+              "mode": "static",
+              "seconds": 1
+            },
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "立即查询组合曲线",
+            "kind": "A",
+            "advance_on": "conf",
+            "frame": "[2,\"EFF-11-Q\",\"GetCompositeSchedule\",{\"connectorId\":1,\"duration\":600,\"chargingRateUnit\":\"W\"}]",
+            "interval": {
+              "mode": "dynamic",
+              "seconds": 1
+            },
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "match": {
+              "status": "Accepted"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "case_id": "TXN-01",
+      "module": "远程启动",
+      "priority": "P1",
+      "core": false,
+      "name": "RemoteStartTransaction 后等待桩上报 StartTransaction 与 Charging（B/C 混合）",
+      "precondition": "枪 1 空闲、未插枪；充电桩在线",
+      "steps": "1) 下发 RemoteStartTransaction；2) 等待桩主动上报 StartTransaction；3) 等待状态通知 Charging；4) 确认事务进行中",
+      "prepare": [],
+      "messages": [
+        "[2,\"TXN-01\",\"RemoteStartTransaction\",{\"connectorId\":<CONNECTOR_ID>,\"idTag\":\"<ID_TAG>\"}]"
+      ],
+      "expect": "Accepted",
+      "wait_seconds": 0,
+      "expected": "应答 Accepted；桩主动上报 StartTransaction（同连接器），状态变为 Charging",
+      "criteria": "B 类等待 StartTransaction 必须来自本连接器；C 类超时只告警不终止",
+      "step_defs": {
+        "budget_seconds": 180,
+        "setup_on_fail": "abort",
+        "conf_timeout": 10,
+        "steps": [
+          {
+            "no": 1,
+            "stage": "assert",
+            "text": "下发 RemoteStartTransaction",
+            "kind": "B",
+            "advance_on": "request",
+            "frame": "[2,\"TXN-01\",\"RemoteStartTransaction\",{\"connectorId\":<CONNECTOR_ID>,\"idTag\":\"<ID_TAG>\"}]",
+            "interval": {
+              "mode": "static",
+              "seconds": 1
+            },
+            "conf_timeout": 10,
+            "on_timeout": "fail",
+            "await": {
+              "action": "StartTransaction",
+              "match": {
+                "connectorId": 1
+              },
+              "timeout": 60,
+              "on_timeout": "fail"
+            },
+            "match": {
+              "status": "Accepted"
+            }
+          },
+          {
+            "no": 2,
+            "stage": "assert",
+            "text": "等待状态通知 Charging",
+            "kind": "C",
+            "advance_on": "request",
+            "await": {
+              "action": "StatusNotification",
+              "match": {
+                "connectorId": 1,
+                "status": "Charging"
+              },
+              "timeout": null,
+              "on_timeout": "continue"
+            }
+          },
+          {
+            "no": 3,
+            "stage": "assert",
+            "text": "确认事务进入进行中",
+            "kind": "A",
+            "advance_on": "interval"
+          }
+        ]
+      }
+    }
+  ],
+  "templates": [
+    {
+      "name": "GetCompositeSchedule（查询单枪）",
+      "message": "[2,\"TPL-GCS\",\"GetCompositeSchedule\",{\"connectorId\":<CONNECTOR_ID>,\"duration\":600,\"chargingRateUnit\":\"W\"}]"
+    }
+  ]
+}

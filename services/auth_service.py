@@ -29,8 +29,14 @@ async def authorize(db: AsyncSession, id_tag: str) -> str:
     if tag.blocked:
         return "Blocked"
 
-    if tag.expiry_date and tag.expiry_date < datetime.now(tz=timezone.utc):
-        return "Expired"
+    # SQLite 取回的是 naive datetime，直接和 aware 比较会 TypeError，
+    # 该异常会被 OCPP 库转成 CALLERROR，Authorize 整条失效。
+    expiry = tag.expiry_date
+    if expiry is not None:
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry < datetime.now(tz=timezone.utc):
+            return "Expired"
 
     return "Accepted"
 

@@ -1,0 +1,36 @@
+﻿■ 执行 trace  SCP-21 TxProfile 正常下发（transactionId 匹配）
+记录 20261125220642  状态：未通过
+判定来源：server  已完成步骤：3
+
+== 执行事件 ==
+[001] step 1  step_start  {"msg_seq_before": 0}  2026-11-26T04:06:42.466384+00:00
+[002] step 1  step_result  {"state": "done", "ok": true}  2026-11-26T04:06:43.879085+00:00
+[003] step 2  step_start  {"msg_seq_before": 2}  2026-11-26T04:06:43.879085+00:00
+[004] step 2  step_result  {"state": "done", "ok": true}  2026-11-26T04:06:45.447767+00:00
+[005] step 3  step_start  {"msg_seq_before": 4}  2026-11-26T04:06:45.447767+00:00
+[006] step 3  step_result  {"state": "done", "ok": true}  2026-11-26T04:06:46.944892+00:00
+[007] step 4  step_start  {"msg_seq_before": 6}  2026-11-26T04:06:46.944892+00:00
+[008] step 4  timeout  {"source": "conf", "policy": "fail", "elapsed_ms": 10000.0}  2026-11-26T04:06:48.444412+00:00
+[009] step 4  step_result  {"state": "failed", "ok": false, "reason": "应答内容不符"}  2026-11-26T04:06:48.444412+00:00
+[010] step 5  step_start  {"msg_seq_before": 8}  2026-11-26T04:06:48.444412+00:00
+[011] step 5  step_result  {"state": "done", "ok": true}  2026-11-26T04:06:49.078780+00:00
+[012] step 0  run_result  {"aborted": false, "reason": "", "failedCount": 1}  2026-11-26T04:06:49.078780+00:00
+[013] step 0  server_verdict  {"status": "failed", "failures": [{"step": 4, "reason": "应答内容不符：收到 {\"status\": \"Rejected\"}，期望满足 {\"status\": \"Accepted\"}", "stage": "assert"}], "notes": []}  2026-11-26T04:06:49.106358+00:00
+
+== 报文 ==
+
+记录 20261125220642  状态：未通过  充电桩：629745028883  报文：10 条
+开始：2026-11-25T22:06:42.462345
+结束：2026-11-25T22:06:49.104263
+备注：服务端复核：failed；失败步骤 4(应答内容不符：收到 {"status": "Rejected"}，期望满足 {"status": "Accepted"})
+----------------------------------------------------------------
+[001] 2026-11-25 22:06:43.477  [629745028883]  ▶  [2,"P-CLN-PROF","ClearChargingProfile",{}]
+[002] 2026-11-25 22:06:43.879  [629745028883]  ◀  [3,"P-CLN-PROF",{"status":"Unknown"}]
+[003] 2026-11-25 22:06:44.896  [629745028883]  ▶  [2,"P-CLR","ClearChargingProfile",{}]
+[004] 2026-11-25 22:06:45.403  [629745028883]  ◀  [3,"P-CLR",{"status":"Unknown"}]
+[005] 2026-11-25 22:06:46.436  [629745028883]  ▶  [2,"P-BASE15","SetChargingProfile",{"connectorId":1,"csChargingProfiles":{"chargingProfileId":101,"stackLevel":0,"chargingProfilePurpose":"TxDefaultProfile","chargingProfileKind":"Absolute","validFrom":"2026-11-26T03:56:46Z","validTo":"2026-12-26T04:06:46Z","chargingSchedule":{"duration":86400,"chargingSchedulePeriod":[{"startPeriod":0,"limit":15000}],"startSchedule":"2026-11-26T03:56:46Z","chargingRateUnit":"W"}}}]
+[006] 2026-11-25 22:06:46.924  [629745028883]  ◀  [3,"P-BASE15",{"status":"Accepted"}]
+[007] 2026-11-25 22:06:47.963  [629745028883]  ▶  [2,"SCP-21-1","SetChargingProfile",{"connectorId":1,"csChargingProfiles":{"chargingProfileId":101,"stackLevel":0,"chargingProfilePurpose":"TxProfile","chargingProfileKind":"Absolute","validFrom":"2026-11-26T03:56:47Z","validTo":"2026-12-26T04:06:47Z","transactionId":12345,"chargingSchedule":{"duration":86400,"chargingSchedulePeriod":[{"startPeriod":0,"limit":8000}],"startSchedule":"2026-11-26T03:56:47Z","chargingRateUnit":"W"}}}]
+[008] 2026-11-25 22:06:48.425  [629745028883]  ◀  [3,"SCP-21-1",{"status":"Rejected"}]
+[009] 2026-11-25 22:06:48.444  [629745028883]  ▶  [2,"SCP-21-2","GetCompositeSchedule",{"connectorId":1,"duration":600,"chargingRateUnit":"W"}]
+[010] 2026-11-25 22:06:49.043  [629745028883]  ◀  [3,"SCP-21-2",{"status":"Accepted","connectorId":1,"scheduleStart":"2026-11-26T04:06:48Z","chargingSchedule":{"duration":600,"startSchedule":"2026-11-26T04:06:48Z","chargingRateUnit":"W","chargingSchedulePeriod":[{"startPeriod":0,"limit":15000.0}]}}]
