@@ -10,8 +10,32 @@
 """
 
 import sys
+import os
 import asyncio
 import logging
+
+# 必须在导入 cryptography 之前修正 OpenSSL modules 路径
+from ocpp_server.openssl_env import prepare_openssl_modules
+prepare_openssl_modules()
+
+
+def _relaunch_with_ascii_openssl() -> None:
+    """中文路径下用新进程重新启动，让 OpenSSL 在启动时读到 ASCII modules 路径。"""
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return
+    if os.environ.get("OCPP_OPENSSL_REEXEC") == "1":
+        return
+    if str(sys.executable).isascii():
+        return
+    modules = os.environ.get("OPENSSL_MODULES", "")
+    if not modules or not modules.isascii():
+        return
+    env = os.environ.copy()
+    env["OCPP_OPENSSL_REEXEC"] = "1"
+    os.execve(sys.executable, [sys.executable, *sys.argv[1:]], env)
+
+
+_relaunch_with_ascii_openssl()
 
 # Windows 控制台 UTF-8 编码
 if sys.platform == "win32":
